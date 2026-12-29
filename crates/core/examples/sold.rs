@@ -1,6 +1,6 @@
 //! Compares prices of Devisio with what items really sold for.
 //!
-//! `sold watch FILE` writes the newest offers of rare and unique items. `sold price FILE MINUTES COUNT` looks after so many
+//! `sold watch FILE [rare|unique]` writes the newest offers of rare and unique items. `sold price FILE MINUTES COUNT` looks after so many
 //! minutes which of them are gone, and prices up to COUNT of those from their text, the way a price check does.
 //! `sold goods` tells how close the price of goods comes to the trades of later hours, and `sold prices` lists the prices of now,
 //! both without the trade site. `LEAGUE` names the league and `EXCHANGE` the file with the trades of the exchange.
@@ -103,10 +103,10 @@ fn client(league: &str) -> TradeClient {
     client
 }
 
-fn watch(file: &str) {
+fn watch(file: &str, only: &str) {
     let league = std::env::var("LEAGUE").expect("LEAGUE");
     let client = client(&league);
-    for (category, rarity, least) in SEARCHES {
+    for (category, rarity, least) in SEARCHES.iter().filter(|(_, rarity, _)| only.is_empty() || *rarity == only) {
         let query = json!({
             "query": {
                 "status": { "option": "securable" },
@@ -224,10 +224,11 @@ fn main() {
     log::set_max_level(log::LevelFilter::Warn);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["watch", file] => watch(file),
+        ["watch", file] => watch(file, ""),
+        ["watch", file, only] => watch(file, only),
         ["price", file, minutes, count] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number")),
         ["goods"] => goods(),
         ["prices"] => prices(),
-        _ => eprintln!("sold watch FILE | sold price FILE MINUTES COUNT | sold goods | sold prices"),
+        _ => eprintln!("sold watch FILE [rare|unique] | sold price FILE MINUTES COUNT | sold goods | sold prices"),
     }
 }

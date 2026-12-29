@@ -123,7 +123,7 @@ fn accept_any_roll(filter: &mut StatFilter) {
 }
 
 /// A wider search for a unique without equals: first with any rolls, then with only the best of the modifiers that other
-/// copies lack, or without it when it is the only one. None if there is nothing left to widen.
+/// copies lack, and at last without it. None if there is nothing left to widen.
 pub fn widen_unique(filters: &[StatFilter], step: usize) -> Option<Vec<StatFilter>> {
     let mut wider = filters.to_vec();
     let mut is_wider = false;
@@ -138,7 +138,7 @@ pub fn widen_unique(filters: &[StatFilter], step: usize) -> Option<Vec<StatFilte
     if step > 0 {
         let mut extra: Vec<&mut StatFilter> = wider.iter_mut().filter(|f| f.enabled && is_extra(f)).collect();
         extra.sort_by(|a, b| b.quality.unwrap_or(1.0).total_cmp(&a.quality.unwrap_or(1.0)));
-        let kept = usize::from(extra.len() > 1);
+        let kept = usize::from(step == 1 && extra.len() > 1);
         is_wider = extra.len() > kept;
         extra.into_iter().skip(kept).for_each(|f| f.enabled = false);
     }
@@ -308,7 +308,9 @@ fn to_filter(total: &Total, percent: f64, item: &Item) -> StatFilter {
         filter.tag = "corrupted";
     }
 
-    if let Some(roll) = roll.filter(|r| option.is_none() || r.option != Some(r.value)) {
+    // The value of a mere choice is its number on the trade site. Two of the same must not add up to that of another one
+    let is_choice = option.is_some() && total.sources[0].roll.is_some_and(|r| r.option == Some(r.value));
+    if let Some(roll) = roll.filter(|_| !is_choice) {
         filter.range = Some(range(total, &roll, percent, item, matcher.is_some_and(|m| m.negate)));
         let spread = roll.max - roll.min;
         if spread.abs() > f64::EPSILON {
@@ -808,7 +810,7 @@ fn is_valuable(refs: &str) -> bool {
     ];
     EXACT.contains(&refs)
         || (refs.starts_with("# to Level of all ") && refs.ends_with(" Skills"))
-        || (refs.starts_with("Gain #% of Damage as Extra ") && refs.ends_with(" Damage"))
+        || (refs.starts_with("Gain #% of ") && refs.contains("Damage as Extra ") && refs.ends_with(" Damage"))
         || (refs.starts_with("Adds # to # ") && refs.to_lowercase().ends_with(" damage to attacks"))
 }
 
@@ -1203,7 +1205,20 @@ mod tests {
         let wider = widen_unique(&filters, 1).unwrap();
         assert_eq!(chosen(&wider), [("#% increased Attack Speed", None)]);
         assert!(chosen(&widen_unique(&wider, 1).unwrap()).is_empty());
+        assert!(chosen(&widen_unique(&filters, 2).unwrap()).is_empty());
         assert!(widen_unique(&name_only, 0).is_none() && widen_unique(&name_only, 1).is_none());
+    }
+
+    #[test]
+    fn searches_a_choice_that_a_unique_has_twice() {
+        let belt = read(
+            "Item Class: Belts\nRarity: Unique\nMageblood\nUtility Belt",
+            "{ Unique Modifier }\nLegacy of Gold\nLegacy of Gold\nLegacy of Quicksilver\nLegacy of Quicksilver",
+        );
+        let filters = stat_filters(&belt, 10.0, true);
+        let legacies: Vec<&StatFilter> = filters.iter().filter(|f| f.refs == "Legacy of #").collect();
+        assert_eq!(legacies.len(), 2);
+        assert!(legacies.iter().all(|f| f.enabled && f.range.is_none() && f.option.is_some()), "{legacies:?}");
     }
 
     #[test]

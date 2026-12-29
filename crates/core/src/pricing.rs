@@ -165,6 +165,9 @@ pub fn filter_view(filter: &StatFilter) -> FilterView {
     }
 }
 
+/// The trade site counts no further.
+const COUNTED: usize = 10_000;
+
 /// What the item is worth by these listings, and how many of them have no price.
 fn worth_of(found: &Listings) -> (Option<Estimate>, usize) {
     let others: Vec<&Listing> = found.listings.iter().filter(|l| !l.mine).collect();
@@ -216,10 +219,11 @@ pub fn find(
     }
     let mut similar = false;
     if widen && search.max_price.is_none() && worth.is_none() && unpriced * 5 <= found.listings.len() && !found.is_exchange {
-        for step in 0..2 {
+        for step in 0..3 {
             let wider = match item.rarity {
                 Some(Rarity::Unique) => filters::widen_unique(filters, step),
-                _ => filters::widen(filters, step),
+                _ if step < 2 => filters::widen(filters, step),
+                _ => None,
             };
             let Some(wider) = wider else { continue };
             let near = match client.search(league, &query(item, search, &wider), LISTINGS) {
@@ -236,7 +240,9 @@ pub fn find(
         }
     }
     if let Some(worth) = &mut worth {
-        if similar || misses_worth(item, filters) {
+        // The cheapest of so many are far below what most of them cost. Copies of a unique are more alike
+        let is_lower_limit = item.rarity != Some(Rarity::Unique) && !found.is_exchange && found.total >= COUNTED;
+        if similar || is_lower_limit || misses_worth(item, filters) {
             worth.reliability = Reliability::Low;
         }
     }
