@@ -667,5 +667,19 @@
   "fights": "Combates",
   "without_death": "Sin muertes",
   "bosses_hint": "El juego no dice quién ganó, por eso aquí cuentan los combates sin muertes.",
-  "atlas_empty": "Aún no hay mapas. Cuentan en cuanto Devisio pueda leer el registro del juego."
+  "atlas_empty": "Aún no hay mapas. Cuentan en cuanto Devisio pueda leer el registro del juego.",
+  "s_updates": "Actualizaciones",
+  "u_version": "Versión %1",
+  "u_auto": "Buscar una nueva versión una vez al día",
+  "u_note": "Devisio pregunta a GitHub por la última versión y no envía nada sobre ti. Solo instala lo que confirmes.",
+  "u_check": "Buscar ahora",
+  "u_checking": "Buscando …",
+  "u_newest": "Esta es la última versión.",
+  "u_found": "La versión %1 está disponible.",
+  "u_install": "Instalar y reiniciar",
+  "u_installing": "Descargando y comprobando la nueva versión …",
+  "u_failed": "No ha funcionado: %1",
+  "u_page": "Novedades",
+  "u_manual": "Actualízalo igual que lo instalaste, por ejemplo con tu gestor de paquetes.",
+  "u_tray": "Actualizar a %1"
 }

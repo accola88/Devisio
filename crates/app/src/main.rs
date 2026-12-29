@@ -12,11 +12,13 @@ mod quotes;
 mod run;
 mod stash;
 mod texts;
+mod update;
 mod wealth;
 
 const USAGE: &str = "Usage: devisio [settings|companion|toggle|preview|quit]
        devisio run -- %command%
        devisio mcp
+       devisio --version
 
 Starts Devisio in the background. If it already runs, the command goes to the running program.
 `devisio run` is for the launch options of the game in Steam. Devisio then starts and ends with the game.
@@ -24,6 +26,10 @@ Starts Devisio in the background. If it already runs, the command goes to the ru
 
 fn main() {
     let command = std::env::args().nth(1);
+    // Before anything else, since an update asks a new version this way whether it can start
+    if command.as_deref() == Some("--version") {
+        return println!("devisio {}", update::VERSION);
+    }
     let log = |level| {
         let mut builder = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(level));
         // It would log all bytes it sends, and with them the keys of AI providers
@@ -57,5 +63,6 @@ fn main() {
     std::env::set_var("DEVISIO_OVERLAY", if overlay == devisio_platform::Overlay::Layer { "layer" } else if overlay == devisio_platform::Overlay::X11 { "x11" } else { "window" });
     let code = bridge::qobject::run_interface();
     plugins::end_all();
+    update::restart();
     std::process::exit(code);
 }

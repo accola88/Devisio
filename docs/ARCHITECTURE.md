@@ -26,6 +26,7 @@
 | Areas, deaths, levels | `Client.txt`, only if the user allows it (`log_file.rs`, `session.rs`) | while the game writes it |
 | Build | a Path of Building code the user pastes (`build.rs`) | on import |
 | Bosses | `data/bosses.json`, written from public guides, with names and areas from poe2db.tw | with a new version of the game |
+| Newest version | the releases on GitHub (`update.rs`) | once a day, unless the user switched it off |
 | Keys of the game | its settings file (`game_keys.rs`), only to warn about hotkeys it uses too | with the settings |
 | Campaign | `data/campaign.json`, written by hand from public guides: maxroll.gg, poe2db.tw for the German names, games.gg, raiddex.com, wikily.gg and poe-vault.com | with a new version of the game |
 
@@ -200,6 +201,15 @@ belong to the user. The control socket and the script for KWin lie in the one ru
 
 `devisio run -- %command%` starts Devisio without the libraries Steam adds for games, then the game, and passes on its exit
 code. Devisio ends with the game, also when Steam ends everything at once (`app/src/run.rs`).
+
+## Updates
+
+`app/src/update.rs` asks GitHub for the newest release. It takes a file only from the releases of this project, over https, and
+only when it has the size and the SHA-256 checksum that GitHub tells. That guards against a damaged or exchanged file, but not
+against someone who controls the account of the project, since the checksum comes from the same place. The new program lies
+beside the old one first and has to answer `--version`, because it can need a newer Qt. Then it takes the place of the old one
+in a single step, and Devisio goes on as the new program in the same process, so that Steam and systemd still know it.
+`packaging/release.sh` makes such a release.
 
 ## Tests
 

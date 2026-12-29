@@ -299,6 +299,8 @@ pub struct Config {
     pub read_log: bool,
     /// Start with the desktop.
     pub autostart: bool,
+    /// Ask GitHub once a day whether there is a newer version.
+    pub updates: bool,
     /// `auto`, `color`, `light` or `dark`.
     pub tray_icon: String,
     /// What the user thinks of a waystone modifier, by its English text.
@@ -353,6 +355,7 @@ impl Default for Config {
             off: BTreeSet::from(["hud".into(), "plugins".into()]),
             read_log: false,
             autostart: false,
+            updates: true,
             tray_icon: "auto".into(),
             map_ratings: BTreeMap::new(),
             stash: StashConfig::default(),

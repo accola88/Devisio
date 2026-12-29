@@ -667,5 +667,19 @@
   "fights": "Fights",
   "without_death": "No deaths",
   "bosses_hint": "The game does not tell who won, so fights without a death count here.",
-  "atlas_empty": "No maps yet. They count as soon as Devisio may read the log of the game."
+  "atlas_empty": "No maps yet. They count as soon as Devisio may read the log of the game.",
+  "s_updates": "Updates",
+  "u_version": "Version %1",
+  "u_auto": "Look for a new version once a day",
+  "u_note": "Devisio asks GitHub for the newest version and sends nothing about you. It installs only what you confirm.",
+  "u_check": "Check now",
+  "u_checking": "Checking …",
+  "u_newest": "This is the newest version.",
+  "u_found": "Version %1 is available.",
+  "u_install": "Install and restart",
+  "u_installing": "Downloading and checking the new version …",
+  "u_failed": "That did not work: %1",
+  "u_page": "What is new",
+  "u_manual": "Update it the way you installed it, for example with your package manager.",
+  "u_tray": "Update to %1"
 }

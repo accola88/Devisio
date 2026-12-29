@@ -667,5 +667,19 @@
   "fights": "戰鬥",
   "without_death": "無死亡",
   "bosses_hint": "遊戲不會告知勝負，因此這裡計算無死亡的戰鬥。",
-  "atlas_empty": "尚無地圖。允許 Devisio 讀取遊戲記錄後即開始統計。"
+  "atlas_empty": "尚無地圖。允許 Devisio 讀取遊戲記錄後即開始統計。",
+  "s_updates": "更新",
+  "u_version": "版本 %1",
+  "u_auto": "每天檢查一次新版本",
+  "u_note": "Devisio 只會向 GitHub 查詢最新版本，不會傳送任何關於你的資料。只有經你確認才會安裝。",
+  "u_check": "立即檢查",
+  "u_checking": "檢查中 …",
+  "u_newest": "目前已是最新版本。",
+  "u_found": "版本 %1 已推出。",
+  "u_install": "安裝並重新啟動",
+  "u_installing": "正在下載並驗證新版本 …",
+  "u_failed": "未能完成：%1",
+  "u_page": "更新內容",
+  "u_manual": "請用當初安裝的方式更新，例如透過套件管理員。",
+  "u_tray": "更新至 %1"
 }

@@ -60,6 +60,7 @@ The pictures show test data.
   Chinese. The interface has the same nine languages. An AI translated all but German and English, so corrections are welcome.
 - If you want: an AI of your choice helps to estimate rare items, and any AI program with MCP can look things up in
   Devisio. Both are off until you switch them on.
+- Looks for a new version once a day and installs it when you click, see [Updates](#updates).
 - No account, no telemetry. Settings, prices and sessions stay on your computer.
 
 This is version 0.1. See the [roadmap](docs/ROADMAP.md) for what comes next and the
@@ -148,8 +149,21 @@ While it runs, these commands control it, for example from a shortcut of your de
 | `devisio quit` | ends the program |
 | `devisio run -- %command%` | for the launch options in Steam: starts and ends Devisio with the game |
 | `devisio mcp` | serves AI programs over the Model Context Protocol, see above |
+| `devisio --version` | tells the version |
 
 With gamescope, `devisio run` comes first in the launch options: `devisio run -- gamescope -f -- %command%`.
+
+### Updates
+
+Once a day Devisio asks GitHub for the newest [release](https://github.com/accola88/Devisio/releases), and sends nothing about
+you. You can switch that off under "General" in the settings, or look for a new version there yourself. Nothing is installed
+until you click "Install and restart". Devisio then loads the program over https, compares its SHA-256 checksum with the one
+GitHub tells, and starts it once to see whether it runs on your computer. Only then it replaces the old one, which stays beside
+it as `devisio.old`.
+
+This works for a Devisio in your home folder, such as `~/.local/bin`. One from a package or a Flatpak only tells about the new
+version, and is updated with the package manager. The released program needs a Qt about as new as that of Arch Linux. Where it
+does not start, the old one stays, and you can build the new version from the source.
 
 ## Known limits
 

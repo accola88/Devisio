@@ -3,9 +3,17 @@
 | Folder | For | State |
 | --- | --- | --- |
 | `install.sh` | the current user, into `~/.local` | tested |
+| `release.sh` | a release on GitHub, which running copies find as an update | builds, nothing published yet |
 | `arch` | Arch Linux, from the source this folder lies in: `makepkg -si` | tested |
 | `aur` | the AUR | builds from a local archive, not published |
 | `flatpak` | all distributions | never built with `flatpak-builder` yet, see below |
+
+## Release on GitHub
+
+1. Raise `version` in `Cargo.toml` and `pkgver` in both `PKGBUILD` files, run `cargo check`, commit and push.
+2. Run `./packaging/release.sh --build` to see whether it builds, then `./packaging/release.sh` to publish. It needs `gh`.
+
+A copy only updates to a higher version.
 
 ## AUR
 

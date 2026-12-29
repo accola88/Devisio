@@ -667,5 +667,19 @@
   "fights": "Kämpfe",
   "without_death": "Ohne Tod",
   "bosses_hint": "Das Spiel verrät nicht, wer gewonnen hat. Darum zählen hier Kämpfe ohne Tod.",
-  "atlas_empty": "Noch keine Karten. Sie zählen, sobald Devisio das Log des Spiels lesen darf."
+  "atlas_empty": "Noch keine Karten. Sie zählen, sobald Devisio das Log des Spiels lesen darf.",
+  "s_updates": "Aktualisierung",
+  "u_version": "Version %1",
+  "u_auto": "Einmal am Tag nach einer neuen Version suchen",
+  "u_note": "Devisio fragt bei GitHub nach der neuesten Version und sendet nichts über dich. Installiert wird nur, was du bestätigst.",
+  "u_check": "Jetzt suchen",
+  "u_checking": "Suche läuft …",
+  "u_newest": "Das ist die neueste Version.",
+  "u_found": "Version %1 ist da.",
+  "u_install": "Installieren und neu starten",
+  "u_installing": "Neue Version wird geladen und geprüft …",
+  "u_failed": "Das hat nicht geklappt: %1",
+  "u_page": "Was ist neu",
+  "u_manual": "Aktualisiere sie so, wie du Devisio installiert hast, zum Beispiel mit deiner Paketverwaltung.",
+  "u_tray": "Auf %1 aktualisieren"
 }

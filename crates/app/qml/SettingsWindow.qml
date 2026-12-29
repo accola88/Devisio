@@ -14,6 +14,8 @@ Window {
     required property bool connected
     required property string status
     required property var system
+    /// What Devisio knows about a newer version, or null.
+    required property var update
     required property var aiKeys
     property string problem
     signal changed(string name, var value)
@@ -48,7 +50,7 @@ Window {
 
     /// The page and the text of each setting, for the search.
     readonly property var index: ({
-        general: ["s_language", "s_autostart", "s_tray_icon", "s_log", "s_found"],
+        general: ["s_language", "s_autostart", "s_tray_icon", "s_log", "s_updates", "u_auto", "s_found"],
         display: ["s_theme", "s_place", "s_monitor", "s_side", "s_leave", "s_opacity", "s_text", "s_moved", "s_scales"],
         search: ["s_league", "s_sellers", "s_tolerance", "s_valuable"],
         keys: ["s_price_key", "s_toggle_key", "companion", "s_stash_key", "k_stopwatch", "k_reset", "k_picture", "k_texts", "k_widgets", "k_map", "k_guide"],
@@ -216,6 +218,44 @@ Window {
                             checked: win.config.read_log
                             onToggled: win.changed("read_log", checked)
                         }
+                        Section { text: Texts.t("s_updates"); visible: win.update !== null }
+                        SettingRow {
+                            visible: win.update !== null
+                            text: Texts.t("u_version", win.update?.version ?? "")
+                            ActionButton {
+                                quiet: true
+                                visible: !!win.update?.wanted
+                                text: Texts.t("u_page")
+                                onClicked: Qt.openUrlExternally(win.update.page)
+                            }
+                            ActionButton {
+                                enabled: !["checking", "installing"].includes(win.update?.state)
+                                text: Texts.t(win.update?.wanted && win.update.can_install ? "u_install" : "u_check")
+                                onClicked: win.request({ kind: win.update.wanted && win.update.can_install ? "install_update" : "look_for_update" })
+                            }
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            visible: text !== ""
+                            text: {
+                                const known = win.update;
+                                switch (known?.state) {
+                                case "found": return Texts.t("u_found", known.wanted) + (known.can_install ? "" : " " + Texts.t("u_manual"));
+                                case "failed": return Texts.t("u_failed", known.detail);
+                                case "checking": case "installing": case "newest": return Texts.t("u_" + known.state);
+                                }
+                                return "";
+                            }
+                            color: win.update?.state === "failed" ? Theme.warn : win.update?.state === "found" ? Theme.good : Theme.dim
+                            size: 14
+                            wrapMode: Text.Wrap
+                        }
+                        Tick {
+                            text: Texts.t("u_auto")
+                            checked: win.config.updates
+                            onToggled: win.changed("updates", checked)
+                        }
+                        Caption { Layout.fillWidth: true; text: Texts.t("u_note"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
                         Section { text: Texts.t("s_found"); visible: win.system !== null }
                         GridLayout {
                             visible: win.system !== null

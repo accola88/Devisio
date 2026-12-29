@@ -667,5 +667,19 @@
   "fights": "Combats",
   "without_death": "Sans mort",
   "bosses_hint": "Le jeu ne dit pas qui a gagné : ici comptent les combats sans mort.",
-  "atlas_empty": "Pas encore de cartes. Elles comptent dès que Devisio peut lire le journal du jeu."
+  "atlas_empty": "Pas encore de cartes. Elles comptent dès que Devisio peut lire le journal du jeu.",
+  "s_updates": "Mises à jour",
+  "u_version": "Version %1",
+  "u_auto": "Chercher une nouvelle version une fois par jour",
+  "u_note": "Devisio demande la dernière version à GitHub et n'envoie rien sur vous. Rien n'est installé sans votre accord.",
+  "u_check": "Chercher maintenant",
+  "u_checking": "Recherche …",
+  "u_newest": "Vous avez la dernière version.",
+  "u_found": "La version %1 est disponible.",
+  "u_install": "Installer et redémarrer",
+  "u_installing": "Téléchargement et vérification de la nouvelle version …",
+  "u_failed": "Échec : %1",
+  "u_page": "Nouveautés",
+  "u_manual": "Mettez-la à jour comme vous l'avez installée, par exemple avec votre gestionnaire de paquets.",
+  "u_tray": "Mettre à jour vers %1"
 }

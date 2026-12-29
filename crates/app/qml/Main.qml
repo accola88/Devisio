@@ -9,6 +9,8 @@ Item {
     property var leagues: []
     property bool connected: false
     property var system: null
+    /// Whether there is a newer version of Devisio.
+    property var update: null
     /// The AI providers with a stored key.
     property var aiKeys: []
     /// Off, Devisio leaves the hotkeys to the game. It is always on after a start.
@@ -176,6 +178,9 @@ Item {
             break;
         case "system":
             system = event;
+            break;
+        case "update":
+            update = event;
             break;
         case "game":
             connected = event.connected;
@@ -359,6 +364,10 @@ Item {
                     overlay.item.toggle();
             } else if (event.command === "settings")
                 openSettings();
+            else if (event.command === "update") {
+                settings.item.page = "general";
+                openSettings();
+            }
             else if (window.visible)
                 window.hide();
             else
@@ -521,6 +530,7 @@ Item {
             connected: root.connected
             status: root.status
             system: root.system
+            update: root.update
             aiKeys: root.aiKeys
             onChanged: (name, value) => root.change(name, value)
             onPreview: root.send({ kind: "preview" })
@@ -552,6 +562,7 @@ Item {
             icon: config.tray_icon,
             tooltip: "Devisio – " + Texts.t(status),
             entries: [
+                ...(update?.wanted ? [{ name: "update", text: Texts.t("u_tray", update.wanted) + " …" }, {}] : []),
                 { name: "power", text: Texts.t("active"), checked: on },
                 {},
                 { name: "companion", text: Texts.t("companion") + " …" },

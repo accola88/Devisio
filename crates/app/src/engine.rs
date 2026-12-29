@@ -18,6 +18,7 @@ use crate::ocr::{Line, OcrError};
 use crate::plugins::{PluginView, Plugins, Row, Said};
 use crate::quotes::{QuoteView, Quotes};
 use crate::stash::{Job, MarksView, Stash, StashView};
+use crate::update::{self, Release, State, Update, UpdateError, UpdateView};
 use gear::GearView;
 use fortune::Counted;
 use guides::{GuideView, Guides};
@@ -71,6 +72,8 @@ const LEAGUES_KEPT: u64 = 3 * 24 * 3600;
 const LEAGUES: &str = "leagues.json";
 /// After a failed try, or when the newest hour is not there yet.
 const EXCHANGE_PAUSE: Duration = Duration::from_secs(5 * 60);
+/// How often Devisio looks for a newer version.
+const UPDATE_EVERY: Duration = Duration::from_secs(24 * 3600);
 /// Shown by the preview, which works without the game.
 const SAMPLE: &str = include_str!("sample.txt");
 
@@ -94,6 +97,10 @@ pub enum Request {
     Pictures,
     /// Off, there is no link to the game and no hotkey is taken.
     Power { on: bool },
+    /// Looks for a newer version now.
+    LookForUpdate,
+    /// Installs the version that was found, and goes on as that one.
+    InstallUpdate,
     /// The companion window opened and needs its data.
     Companion,
     /// The current item was found, so it counts for the session.
@@ -182,6 +189,7 @@ pub enum Event<'a> {
     Config { config: Config, first_start: bool },
     Leagues { leagues: Vec<String> },
     System(SystemView),
+    Update(UpdateView),
     Game { connected: bool, link: String },
     /// A new item.
     Item { item: Box<ItemView>, filters: Vec<FilterView>, options: Options, insight: Box<Insight>, cursor: Option<Cursor> },
@@ -414,6 +422,9 @@ pub enum Message {
     RewardsRead { number: u64, answer: Result<Vec<Option<Line>>, OcrError> },
     Quoted { id: String, worth: Result<Option<Worth>, TradeError> },
     Plugin { id: String, start: u64, said: Said },
+    /// The user asked, or it was time to look.
+    Looked { is_asked: bool, answer: Result<Option<Release>, UpdateError> },
+    Installed(Result<(), UpdateError>),
 }
 
 /// How the price window opens for an item.
@@ -507,6 +518,9 @@ struct Engine {
     /// When the leagues and the lists of the site were asked for.
     last_try: Instant,
     log: Option<Follower>,
+    update: Update,
+    /// When to look for a newer version again.
+    next_look: Instant,
     messages: Sender<Message>,
     emit: Emit,
 }
@@ -606,6 +620,8 @@ impl Engine {
             last_use: Instant::now(),
             last_try: Instant::now(),
             log: None,
+            update: Update::default(),
+            next_look: Instant::now(),
             messages,
             emit,
         }
@@ -620,6 +636,7 @@ impl Engine {
         self.follow_log();
         self.apply_autostart();
         self.update_plugins();
+        self.show_update();
         loop {
             let wait = if self.can_work_on_stash() && self.quotes.is_idle() { self.stash.wait(self.config.stash.prices) } else { None };
             let wait = [wait, self.quotes.wait(self.is_loading)].into_iter().flatten().fold(TICK, Duration::min);
@@ -648,7 +665,52 @@ impl Engine {
             self.load_exchange();
             self.work_on_quotes();
             self.work_on_stash();
+            if self.config.updates && Instant::now() >= self.next_look {
+                self.look_for_update(false);
+            }
         }
+    }
+
+    fn show_update(&self) {
+        (self.emit)(Event::Update(self.update.view()));
+    }
+
+    fn look_for_update(&mut self, is_asked: bool) {
+        if self.update.is_busy() {
+            return;
+        }
+        self.next_look = Instant::now() + UPDATE_EVERY;
+        self.update.state = State::Checking;
+        self.show_update();
+        let messages = self.messages.clone();
+        let work = move || drop(messages.send(Message::Looked { is_asked, answer: update::look() }));
+        std::thread::Builder::new().name("update".into()).spawn(work).expect("the system can start a thread");
+    }
+
+    fn looked_for_update(&mut self, is_asked: bool, answer: Result<Option<Release>, UpdateError>) {
+        match answer {
+            Ok(release) => {
+                self.update.state = if release.is_some() { State::Found } else { State::Newest };
+                self.update.release = release;
+            }
+            Err(e) => {
+                log::warn!("cannot look for a newer version: {e}");
+                // Nobody waits for an answer that Devisio wanted by itself, and a version that was found is still there
+                self.update.state = if is_asked { State::Failed } else if self.update.release.is_some() { State::Found } else { State::Unknown };
+                self.update.detail = e.to_string();
+            }
+        }
+        self.show_update();
+    }
+
+    fn install_update(&mut self) {
+        let Some(release) = self.update.installable().filter(|_| !self.update.is_busy()) else { return };
+        log::info!("installing version {}", release.version);
+        self.update.state = State::Installing;
+        self.show_update();
+        let messages = self.messages.clone();
+        let work = move || drop(messages.send(Message::Installed(update::install(&release))));
+        std::thread::Builder::new().name("update".into()).spawn(work).expect("the system can start a thread");
     }
 
     fn take(&mut self, message: Message) {
@@ -708,6 +770,17 @@ impl Engine {
                 self.show_journal();
             }
             Message::RewardsRead { number, answer } => self.rewards_read(number, answer),
+            Message::Looked { is_asked, answer } => self.looked_for_update(is_asked, answer),
+            // The new version starts when this one ends
+            Message::Installed(Ok(())) => {
+                self.journal.close();
+                (self.emit)(Event::Command { command: "quit".into() });
+            }
+            Message::Installed(Err(e)) => {
+                log::error!("the update failed: {e}");
+                (self.update.state, self.update.detail) = (State::Failed, e.to_string());
+                self.show_update();
+            }
             Message::Quoted { id, worth } => self.quoted(&id, worth),
             // What was asked for another league or account
             Message::StashRead(_) | Message::StashPriced { .. } if self.stash.drops_late() => {}
@@ -818,6 +891,8 @@ impl Engine {
                 self.show_guide();
                 self.show_plugins();
             }
+            Request::LookForUpdate => self.look_for_update(true),
+            Request::InstallUpdate => self.install_update(),
             Request::ReadStash => {
                 self.stash.refresh();
                 self.show_stash();
@@ -937,7 +1012,7 @@ impl Engine {
                 let Some(mut config) = self.journal.profiles.get(&name).cloned() else { return };
                 // Who may see something is no matter of taste that changes with a profile
                 (config.ai, config.mcp) = (self.config.ai.clone(), self.config.mcp);
-                config.read_log = self.config.read_log;
+                (config.read_log, config.updates) = (self.config.read_log, self.config.updates);
                 config.off.remove("plugins");
                 config.off.extend(self.config.off.get("plugins").cloned());
                 config.stash.account.clone_from(&self.config.stash.account);

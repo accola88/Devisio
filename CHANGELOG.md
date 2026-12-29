@@ -6,6 +6,8 @@ The first version. The [README](README.md) lists what it does.
 
 Last added:
 
+- Updates: Devisio looks for a new version once a day and installs it with one click, after it checked the file. Under
+  "General" in the settings you can switch that off or look yourself.
 - A key for waystones (not set at first, under "Maps" or in the settings) shows how dangerous one is, without a price
   search. A click on a line changes what you think of it.
 - The search finds anointments by the passive or by the liquids you have, with the order of the liquids and their price
