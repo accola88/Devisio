@@ -2,6 +2,11 @@
 
 ## 0.1.1 (not published yet)
 
+- The whole currency tab counts for your wealth with one key: open it in your stash and press `F6`. Devisio reads what lies in
+  each cell and how many, also in the free cells at the bottom, and tells what it could not read. A cell under a window of the
+  game stays as it was. It works at every resolution; below 1080p more cells stay unread.
+- The session overview is a widget of its own.
+- Each widget can have a key that shows and hides it while you play, under "Widgets" in the overview.
 - Prices on the items (`F6`) come faster at high resolutions, since gamescope no longer has to pack the picture first.
 - Devisio gives memory back when you close the overview or the settings.
 - It sleeps while nothing happens, instead of looking at the keyboard 30 times a second.

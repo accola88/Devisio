@@ -5,7 +5,7 @@ import QtQuick.Window
 Rectangle {
     id: widget
     readonly property real u: Window.window?.u ?? 1
-    /// `shown`, `x`, `y`, `width`, `height`, `opacity` and `locked`.
+    /// `shown`, `hidden`, `key`, `x`, `y`, `width`, `height`, `opacity` and `locked`.
     required property var settings
     /// The game on the monitor.
     required property rect area
@@ -108,7 +108,7 @@ Rectangle {
                 hint: Texts.t("lock_hint")
                 onClicked: widget.edited({ locked: !widget.settings.locked })
             }
-            ActionButton { quiet: true; text: "✕"; Accessible.name: Texts.t("close"); onClicked: widget.edited({ shown: false }) }
+            ActionButton { quiet: true; text: "✕"; Accessible.name: Texts.t("close"); onClicked: widget.edited(widget.settings.key ? { hidden: true } : { shown: false }) }
         }
     }
     Item {

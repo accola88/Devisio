@@ -25,6 +25,7 @@
 | Goods, modifiers and the bases they fit | `data/goods.json` and `data/mods.json`, made by `tools/update-data.py` | with a new version of the game |
 | Areas, deaths, levels | `Client.txt`, only if the user allows it (`log_file.rs`, `session.rs`) | while the game writes it |
 | Build | a Path of Building code the user pastes (`build.rs`) | on import |
+| Icons of currency | `data/icons.bin`, made by `tools/update-icons.py` from the pictures on web.poecdn.com | with a new version of the game |
 | Bosses | `data/bosses.json`, written from public guides, with names and areas from poe2db.tw | with a new version of the game |
 | Newest version | the releases on GitHub (`update.rs`) | once a day, unless the user switched it off |
 | Keys of the game | its settings file (`game_keys.rs`), only to warn about hotkeys it uses too | with the settings |
@@ -50,6 +51,15 @@ as much as another one had that was counted long before, that one was probably p
 and counts with the public tabs. A stack without a price in a public tab counts once, by its number. Checked items are known
 again there by `Item::identity`, which is the same in every language. Checked items count for seven days. A step of the history needs prices of the
 exchange. The change over a day or a week only compares currency that was counted at both times, so entering more is no gain.
+
+The tab for currency has no lines like the others, so `currency_tab.rs` reads it by its icons. Most cells belong to one
+currency, and their places are fixed. `data/icons.bin` has a print of 16×16 fields of each icon, which finds the tab, tells an
+empty cell from one that something covers, and names what lies in the free cells. `data/digits.txt` has the digits as the game
+draws them. A number counts only when each digit is clear and surely nothing follows the last one, since a wrong number is
+worse than none. The places and digits come from one real picture at a height of 2160, and the 0 from another one at half that
+size. The tests check smaller and wider screens with the same picture. A press of the hotkey takes the amounts over once
+(`Engine::count_tab`, `Wealth::take_tab`), and what was in the tab before and is not there any more counts as gone only when
+every cell was read.
 
 The danger score (`danger.rs`) uses fixed weights and is a judgement, not a measurement. The share of experience
 uses the formula of Exiled Exchange 2, which players measured up to area level 70 only.

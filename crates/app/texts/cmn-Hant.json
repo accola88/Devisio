@@ -283,7 +283,6 @@
   "exalted_orb": "崇高石",
   "count": "數量",
   "set": "設定",
-  "wealth_empty": "打開倉庫，在每疊通貨上按 %1。Devisio 會計數並算出價值。",
   "now": "現在",
   "days_all": "全部",
   "wg_currency": "通貨",
@@ -394,7 +393,7 @@
   "ai_refused": "AI 不願回答這個問題。",
   "ai_failed": "AI 無法提供協助：%1",
   "s_account": "帳號名稱",
-  "s_stash_key": "在物品上顯示價格",
+  "s_stash_key": "顯示價格、讀取通貨頁",
   "s_stash_where": "直接在物品上顯示價格：請到總覽的「倉庫」中設定。",
   "s_stash_prices": "自動搜尋倉庫內物品價格（每 15 秒一件）",
   "s_marks": "倉庫中已查的價格",
@@ -682,5 +681,10 @@
   "u_failed": "未能完成：%1",
   "u_page": "更新內容",
   "u_manual": "請用當初安裝的方式更新，例如透過套件管理員。",
-  "u_tray": "更新至 %1"
+  "u_tray": "更新至 %1",
+  "m_overview": "場次總覽",
+  "tab_counted": "已加入財富：%1 種通貨",
+  "tab_unread": "未能讀取：%1",
+  "wealth_tab": "打開倉庫的通貨頁並按 %1，即可一次將所有數量加入財富。",
+  "widget_key": "顯示與隱藏的快捷鍵"
 }

@@ -7,6 +7,7 @@ pub mod build;
 pub mod compare;
 pub mod config;
 pub mod craft;
+pub mod currency_tab;
 pub mod danger;
 pub mod data;
 pub mod estimate;

@@ -78,7 +78,7 @@ ColumnLayout {
             visible: !tab.host.config.off.includes("widgets")
             text: Texts.t(tab.isPinned ? "unpin" : "pin")
             hint: Texts.t("pin_hint")
-            onClicked: tab.host.changeWidget(tab.widget, { shown: !tab.isPinned })
+            onClicked: tab.host.changeWidget(tab.widget, { shown: !tab.isPinned, hidden: false })
         }
         ActionButton { quiet: true; text: Texts.t(tab.isSure ? "note_sure" : "remove"); onClicked: tab.drop() }
     }

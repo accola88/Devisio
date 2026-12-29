@@ -23,6 +23,7 @@ The pictures show test data.
   up to you, and a list shows only what is worth selling. After one `F6` for each tab the prices come back when you change
   tabs with the mouse.
 - Names the runes in an item, what they cost, how many sockets it has, and which values come from a rune.
+- Takes over the whole currency tab of your stash into your wealth with one press of `F6`.
 - Tells on a click what a single modifier adds to the price.
 - Currency, runes and other stackable goods get the real prices of the game's currency exchange, with their trend. On
   request a message tells when one reaches a price you choose.
@@ -52,7 +53,8 @@ The pictures show test data.
   gained. The game writes no gold and no experience for a map into its log, so Devisio does not show them.
 - Takes over settings from Exiled Exchange 2 and Kalandra.
 - An overview window with market, search, stash, sales, watch list, session, wealth, gear, loot by area, strategies,
-  the campaign, your own pictures, search texts, notes, widgets that stay open over the game, and plugins. Each part can be switched off.
+  the campaign, your own pictures, search texts, notes, widgets that stay open over the game,
+  each with its own key to show and hide it, and plugins. Each part can be switched off.
 - Warns when a hotkey is one the game uses itself.
 - The tray icon switches Devisio on and off and has the most used settings. Three looks to choose from.
 - Leaves out listings that look like price fixing, and says how reliable a price is.

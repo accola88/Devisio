@@ -84,12 +84,12 @@ Item {
         if (!config || config.off.includes("widgets"))
             return "";
         const sheets = (companion.item?.journal?.notes ?? [{ id: 1 }]).map(n => n.id === 1 ? "notes" : "notes" + n.id);
-        return (config.off.includes("notes") ? [] : sheets).concat(["stopwatch", "session", "wealth", "search", "pictures", "texts"].filter(name => !config.off.includes(name))).join(",");
+        return (config.off.includes("notes") ? [] : sheets).concat(["stopwatch", "session", "overview", "wealth", "search", "pictures", "texts"].filter(name => !config.off.includes(name === "overview" ? "session" : name))).join(",");
     }
     /// The settings of the widgets. A new sheet of notes begins like the first one, a bit lower.
     readonly property var placed: {
         const own = config?.widgets ?? {}, first = own.notes;
-        return widgets.reduce((all, name, i) => Object.assign(all, { [name]: own[name] ?? Object.assign({}, first, { shown: false, locked: false, x: 1, y: Math.min(1, 0.3 + 0.12 * i) }) }), Object.assign({}, own));
+        return widgets.reduce((all, name, i) => Object.assign(all, { [name]: own[name] ?? Object.assign({}, first, { shown: false, hidden: false, key: "", locked: false, x: 1, y: Math.min(1, 0.3 + 0.12 * i) }) }), Object.assign({}, own));
     }
 
     function changeWidget(name: string, changes: var) {
@@ -98,6 +98,8 @@ Item {
         if (changes.shown && (!connected || covered))
             overlay.item.arranging = true;
     }
+
+    function titleOf(name: string): string { return overlay.item?.titleOf(name) ?? ""; }
 
     function togglePicture() {
         const files = pictures?.files ?? [];
@@ -310,6 +312,13 @@ Item {
         case "not_typed":
             layer.item.tell(Texts.t("not_typed"));
             break;
+        case "tab_counted": {
+            const unknown = event.unread.filter(name => name === null).length;
+            const names = event.unread.filter(name => name !== null), most = 5;
+            const unread = names.slice(0, most).concat(names.length > most ? ["+" + (names.length - most)] : [], unknown ? [unknown + " × ?"] : []);
+            layer.item.tell([Texts.t("tab_counted", event.taken)].concat(unread.length ? [Texts.t("tab_unread", unread.join(", "))] : []).join("\n"));
+            break;
+        }
         case "tags":
             layer.item.show(event);
             break;
@@ -362,6 +371,10 @@ Item {
                     send({ kind: "companion" });
                 if (widgets.length > 0 && on)
                     overlay.item.toggle();
+            } else if (event.command.startsWith("widget:")) {
+                const name = event.command.slice(7);
+                if (widgets.includes(name) && placed[name].shown && on)
+                    changeWidget(name, { hidden: !placed[name].hidden });
             } else if (event.command === "settings")
                 openSettings();
             else if (event.command === "update") {
@@ -493,6 +506,7 @@ Item {
             connected: root.connected
             covered: root.covered
             onEdited: (name, changes) => root.changeWidget(name, changes)
+            onChanged: (name, value) => root.change(name, value)
             onRequest: request => root.send(request)
             onChosen: index => root.send({ kind: "type", index: index })
         }
@@ -515,7 +529,8 @@ Item {
             onOpenSettings: root.openSettings()
             widgets: root.widgets
             placed: root.placed
-            titleOf: name => overlay.item?.titleOf(name) ?? ""
+            titleOf: root.titleOf
+            keyWarning: key => settings.item?.warningOf(key) ?? ""
             onChangeWidget: (name, changes) => root.changeWidget(name, changes)
             onArrangeWidgets: root.handle({ kind: "command", command: "widgets" })
         }
@@ -525,6 +540,7 @@ Item {
         active: false
         sourceComponent: SettingsWindow {
             config: root.config
+            widgetKeys: root.widgets.filter(name => root.placed[name].shown && root.placed[name].key).map(name => [root.placed[name].key, root.titleOf(name)])
             scaleFor: root.scaleFor
             leagues: root.leagues
             connected: root.connected

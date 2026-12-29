@@ -20,6 +20,8 @@ Window {
     property string problem
     signal changed(string name, var value)
     signal preview()
+    /// The keys of the widgets and their names.
+    property var widgetKeys: []
     required property var profiles
     signal request(var request)
     /// The prices over the game shall go away now.
@@ -83,8 +85,8 @@ Window {
     readonly property var ownKeys: {
         const isOn = (...modules) => modules.some(m => !config.off.includes(m));
         const keys = [[config.price_check_key, "s_price_key"], [config.toggle_key, "s_toggle_key"], [config.companion_key, "companion"]]
-            .concat(isOn("stash", "ritual", "expedition") ? [[config.stash.key, "s_stash_key"]] : [], moreKeys.map(([module, field, name]) => [keyOf(module, field), name]));
-        return keys.map(([key, name]) => [key, Texts.t(name)]).concat(isOn("texts") ? config.texts.map(text => [text.key, text.name || text.text]) : []);
+            .concat(isOn("stash", "ritual", "expedition", "wealth") ? [[config.stash.key, "s_stash_key"]] : [], moreKeys.map(([module, field, name]) => [keyOf(module, field), name]));
+        return keys.map(([key, name]) => [key, Texts.t(name)]).concat(isOn("texts") ? config.texts.map(text => [text.key, text.name || text.text]) : [], widgetKeys);
     }
     /// What has a key only if the user wants one: the module, the setting and the name.
     readonly property var moreKeys: [["hud", "stopwatch_key", "k_stopwatch"], ["hud", "reset_key", "k_reset"], ["pictures", "key", "k_picture"], ["texts", "texts_key", "k_texts"], ["widgets", "widgets_key", "k_widgets"], ["maps", "maps_key", "k_map"], ["guide", "key", "k_guide"]]
@@ -98,6 +100,12 @@ Window {
     function sharing(key: string): string {
         const names = key ? ownKeys.filter(([used]) => used === key).map(([, name]) => name) : [];
         return names.length > 1 ? names.join(", ") : "";
+    }
+
+    /// What to tell about a hotkey that something else has too.
+    function warningOf(key: string): string {
+        const others = sharing(key), action = takenBy(key);
+        return [others && Texts.t("key_twice", [key, others]), action && Texts.t("key_in_game", [key, action])].filter(line => line).map(line => "⚠ " + line).join("\n");
     }
 
     width: Math.round(740 * u)
@@ -117,11 +125,9 @@ Window {
     /// Tells when something else has the hotkey too. The game gets no key that Devisio takes.
     component KeyWarning: Caption {
         required property string hotkey
-        readonly property string action: win.takenBy(hotkey)
-        readonly property string others: win.sharing(hotkey)
         Layout.fillWidth: true
         visible: text !== ""
-        text: [others && Texts.t("key_twice", [hotkey, others]), action && Texts.t("key_in_game", [hotkey, action])].filter(line => line).map(line => "⚠ " + line).join("\n")
+        text: win.warningOf(hotkey)
         size: 14
         color: Theme.warn
         wrapMode: Text.Wrap
@@ -467,11 +473,11 @@ Window {
                         }
                         KeyWarning { hotkey: win.config.companion_key }
                         SettingRow {
-                            visible: ["stash", "ritual", "expedition"].some(m => !win.config.off.includes(m))
+                            visible: ["stash", "ritual", "expedition", "wealth"].some(m => !win.config.off.includes(m))
                             text: Texts.t("s_stash_key")
                             HotkeyInput { value: win.config.stash.key; onEdited: value => win.changeStash("key", value) }
                         }
-                        KeyWarning { hotkey: ["stash", "ritual", "expedition"].some(m => !win.config.off.includes(m)) ? win.config.stash.key : "" }
+                        KeyWarning { hotkey: ["stash", "ritual", "expedition", "wealth"].some(m => !win.config.off.includes(m)) ? win.config.stash.key : "" }
 
                         Section { text: Texts.t("s_more_keys"); visible: more.count > 0 }
                         Repeater {

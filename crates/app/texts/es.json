@@ -283,7 +283,6 @@
   "exalted_orb": "Orbe exaltado",
   "count": "Cantidad",
   "set": "Fijar",
-  "wealth_empty": "Abre tu alijo y pulsa %1 sobre cada montón de moneda. Devisio lo cuenta y calcula su valor.",
   "now": "ahora",
   "days_all": "Todo",
   "wg_currency": "Moneda",
@@ -394,7 +393,7 @@
   "ai_refused": "La IA no ha querido responder a esto.",
   "ai_failed": "La IA no ha podido ayudar: %1",
   "s_account": "Nombre de cuenta",
-  "s_stash_key": "Precios sobre los objetos",
+  "s_stash_key": "Mostrar precios, leer la pestaña de monedas",
   "s_stash_where": "Precios sobre los propios objetos: configúralo en el resumen, en «Alijo».",
   "s_stash_prices": "Buscar automáticamente los precios del alijo (uno cada 15 s)",
   "s_marks": "Precios consultados en el alijo",
@@ -682,5 +681,10 @@
   "u_failed": "No ha funcionado: %1",
   "u_page": "Novedades",
   "u_manual": "Actualízalo igual que lo instalaste, por ejemplo con tu gestor de paquetes.",
-  "u_tray": "Actualizar a %1"
+  "u_tray": "Actualizar a %1",
+  "m_overview": "Resumen de la sesión",
+  "tab_counted": "Añadidas a tu riqueza: %1 monedas",
+  "tab_unread": "Sin leer: %1",
+  "wealth_tab": "Abre la pestaña de monedas de tu alijo y pulsa %1 para añadir todas las cantidades a tu riqueza de una vez.",
+  "widget_key": "Tecla para mostrarlo y ocultarlo"
 }

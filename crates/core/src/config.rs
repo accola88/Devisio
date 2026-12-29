@@ -139,7 +139,11 @@ impl Default for HudConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WidgetConfig {
+    /// The user has it. Its key can still hide it.
     pub shown: bool,
+    pub hidden: bool,
+    /// Shows and hides it. Empty for none.
+    pub key: String,
     /// Where it lies: 0 at the left or upper edge of the game, 1 at the other one. So it stays in its corner at any size.
     pub x: f64,
     pub y: f64,
@@ -155,7 +159,7 @@ pub struct WidgetConfig {
 
 impl WidgetConfig {
     fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
-        Self { shown: false, x, y, width, height, opacity: 0.9, locked: false, file: String::new() }
+        Self { shown: false, hidden: false, key: String::new(), x, y, width, height, opacity: 0.9, locked: false, file: String::new() }
     }
 }
 
@@ -171,6 +175,7 @@ fn widgets() -> BTreeMap<String, WidgetConfig> {
         ("notes", WidgetConfig::new(1.0, 0.3, 280.0, 220.0)),
         ("stopwatch", WidgetConfig::new(0.0, 0.2, 190.0, 66.0)),
         ("session", WidgetConfig::new(0.0, 0.36, 210.0, 146.0)),
+        ("overview", WidgetConfig::new(1.0, 0.5, 460.0, 480.0)),
         ("wealth", WidgetConfig::new(0.0, 0.62, 210.0, 106.0)),
         ("texts", WidgetConfig::new(1.0, 0.78, 240.0, 160.0)),
         ("search", WidgetConfig::new(0.5, 0.0, 340.0, 230.0)),
@@ -404,12 +409,12 @@ pub fn folder() -> PathBuf {
 
 impl Config {
     /// The hotkeys besides those of the texts.
-    pub fn own_keys(&self) -> [&str; 11] {
+    pub fn own_keys(&self) -> Vec<&str> {
         let keys = [
             &self.price_check_key, &self.toggle_key, &self.stash.key, &self.pictures.key, &self.hud.stopwatch_key,
             &self.hud.reset_key, &self.texts_key, &self.guide.key, &self.companion_key, &self.widgets_key, &self.maps_key,
         ];
-        keys.map(String::as_str)
+        keys.into_iter().chain(self.widgets.values().map(|w| &w.key)).map(String::as_str).collect()
     }
 
     pub fn load(folder: &std::path::Path) -> Result<Self, ConfigError> {

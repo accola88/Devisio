@@ -283,7 +283,6 @@
   "exalted_orb": "Orbe exalté",
   "count": "Quantité",
   "set": "Définir",
-  "wealth_empty": "Ouvrez votre coffre et appuyez sur %1 sur chaque pile de monnaie. Devisio la compte et calcule sa valeur.",
   "now": "maintenant",
   "days_all": "Tout",
   "wg_currency": "Monnaie",
@@ -394,7 +393,7 @@
   "ai_refused": "L'IA n'a pas voulu répondre à cela.",
   "ai_failed": "L'IA n'a pas pu aider : %1",
   "s_account": "Nom du compte",
-  "s_stash_key": "Prix sur les objets",
+  "s_stash_key": "Afficher les prix, relever l’onglet de monnaies",
   "s_stash_where": "Prix directement sur les objets : à configurer dans la vue d'ensemble, sous « Coffre ».",
   "s_stash_prices": "Chercher seul les prix du coffre (un toutes les 15 s)",
   "s_marks": "Prix vérifiés dans le coffre",
@@ -682,5 +681,10 @@
   "u_failed": "Échec : %1",
   "u_page": "Nouveautés",
   "u_manual": "Mettez-la à jour comme vous l'avez installée, par exemple avec votre gestionnaire de paquets.",
-  "u_tray": "Mettre à jour vers %1"
+  "u_tray": "Mettre à jour vers %1",
+  "m_overview": "Aperçu de la session",
+  "tab_counted": "Ajoutées à votre fortune : %1 monnaies",
+  "tab_unread": "Non lues : %1",
+  "wealth_tab": "Ouvrez l’onglet de monnaies de votre coffre et appuyez sur %1 pour ajouter toutes les quantités à votre fortune en une fois.",
+  "widget_key": "Touche pour l’afficher et le masquer"
 }

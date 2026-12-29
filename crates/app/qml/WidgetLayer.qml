@@ -36,6 +36,7 @@ Window {
     signal edited(string name, var changes)
     signal request(var request)
     signal chosen(int index)
+    signal changed(string name, var value)
 
     /// The user moves the widgets and picks them. The game waits behind them.
     property bool arranging: false
@@ -55,7 +56,9 @@ Window {
     readonly property var monitorInfo: Qt.application.screens.find(s => s.name === monitor) ?? null
     readonly property real room: monitorInfo?.height ?? Screen.height
     readonly property real u: scaleFor(monitor || Screen.name, room)
-    readonly property var shown: offered.filter(name => placed[name].shown)
+    readonly property var shown: offered.filter(isShown)
+    /// While the user moves the widgets, those are there too that their key hides.
+    function isShown(name: string): bool { return placed[name].shown && (arranging || !placed[name].hidden); }
     readonly property bool wanted: on && (arranging || connected && !covered && shown.length > 0)
 
     width: monitorInfo?.width ?? Screen.width
@@ -126,9 +129,9 @@ Window {
         model: win.offered
         Loader {
             required property string modelData
-            active: win.wanted && win.journal !== null && win.market !== null && win.placed[modelData].shown
+            active: win.wanted && win.journal !== null && win.market !== null && win.isShown(modelData)
             onLoaded: item.name = modelData
-            sourceComponent: modelData.startsWith("notes") ? notes : ({ stopwatch: watch, session: session, wealth: wealth, texts: texts, search: search, pictures: gallery })[modelData]
+            sourceComponent: modelData.startsWith("notes") ? notes : ({ stopwatch: watch, session: session, overview: overview, wealth: wealth, texts: texts, search: search, pictures: gallery })[modelData]
         }
     }
 
@@ -215,6 +218,17 @@ Window {
                 Line { visible: win.config.read_log; text: Texts.t("profit_hour"); value: win.worth(now.data_.per_hour) }
                 Line { visible: now.data_.stash !== null; text: Texts.t("stash_gain"); value: win.change(now.data_.stash?.gain ?? null); shade: win.shade(now.data_.stash?.gain) }
                 Caption { Layout.fillWidth: true; visible: !win.config.read_log; text: Texts.t("log_explained"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
+            }
+        }
+    }
+    Component {
+        id: overview
+        Usual {
+            least: Qt.size(340, 200)
+            SessionTab {
+                anchors.fill: parent
+                plain: true
+                host: ({ u: win.u, config: win.config, journal: win.journal, journalAt: win.journalAt, market: win.market, request: win.request, changed: win.changed })
             }
         }
     }
@@ -370,7 +384,7 @@ Window {
                             required property string modelData
                             text: win.titleOf(modelData)
                             checked: win.placed[modelData].shown
-                            onToggled: win.edited(modelData, { shown: checked })
+                            onToggled: win.edited(modelData, { shown: checked, hidden: false })
                         }
                     }
                 }

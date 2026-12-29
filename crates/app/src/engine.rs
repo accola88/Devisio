@@ -226,6 +226,9 @@ pub enum Event<'a> {
     Spots(SpotsView<'a>),
     /// Texts for the game that the user may want.
     Suggestions { texts: Vec<SearchText> },
+    /// The user took over the tab for currency: how many kinds, and the names of those that could not be read. `None` stands
+    /// for something unknown.
+    TabCounted { taken: usize, unread: Vec<Option<String>> },
     /// The game did not take a text, so it is only in the clipboard.
     NotTyped,
     /// All known prices of single things, by their id.
@@ -1246,6 +1249,13 @@ impl Engine {
             Some(p) => {
                 let view = grid::Picture { width: p.width, height: p.height, rgb: &p.rgb };
                 let shown = if self.is_on("stash") { tabs::find_shown(&view, items, settings.correction) } else { Err(NotShown::NoStash) };
+                if let Some(told) = shown.is_err().then(|| self.count_tab(&view)).flatten() {
+                    self.asked_for_picture = false;
+                    self.show_no_marks(aspect);
+                    // Prices of single stacks that the user checked can still lie there
+                    self.sees(picture.expect("it was read just now"));
+                    return (self.emit)(told);
+                }
                 if matches!(shown, Err(NotShown::NoStash)) && self.mark_spots(&view) {
                     return;
                 }
@@ -1537,6 +1547,10 @@ impl Engine {
             GameEvent::Pressed(action) => {
                 self.watch(Watch::All);
                 let command = match action {
+                    Action::OneWidget(number) => match self.config.widgets.keys().nth(number.into()) {
+                        Some(name) => return (self.emit)(Event::Command { command: format!("widget:{name}") }),
+                        None => return,
+                    },
                     Action::PriceCheck | Action::MapCheck => return,
                     Action::Prices => return self.toggle_marks(),
                     Action::ToggleOverlay => "toggle",
@@ -1569,6 +1583,10 @@ impl Engine {
                     Action::ResetStopwatch => &self.config.hud.reset_key,
                     Action::Texts => &self.config.texts_key,
                     Action::Widgets => &self.config.widgets_key,
+                    Action::OneWidget(number) => match self.config.widgets.values().nth(number.into()) {
+                        Some(widget) => &widget.key,
+                        None => return,
+                    },
                     Action::GuideStep => &self.config.guide.key,
                     Action::Type(index) => match self.config.texts.get(usize::from(index)) {
                         Some(text) => &text.key,
@@ -2023,7 +2041,7 @@ fn wanted_hotkeys(config: &Config) -> Vec<(Action, &String)> {
     let uses_stash = is_on("stash") && tabs::is_account(&config.stash.account);
     let others = [
         (Action::Overview, &config.companion_key, true),
-        (Action::Prices, &config.stash.key, uses_stash || is_on("ritual") || is_on("expedition")),
+        (Action::Prices, &config.stash.key, uses_stash || ["ritual", "expedition", "wealth"].into_iter().any(is_on)),
         (Action::Picture, &config.pictures.key, is_on("pictures")),
         (Action::Stopwatch, &config.hud.stopwatch_key, is_on("hud") || is_on("widgets")),
         (Action::ResetStopwatch, &config.hud.reset_key, is_on("hud") || is_on("widgets")),
@@ -2033,6 +2051,16 @@ fn wanted_hotkeys(config: &Config) -> Vec<(Action, &String)> {
         (Action::GuideStep, &config.guide.key, is_on("guide")),
     ];
     keys.extend(others.into_iter().filter(|(_, key, is_wanted)| *is_wanted && !key.is_empty()).map(|(action, key, _)| (action, key)));
+    if is_on("widgets") {
+        // Each shows a module, and only the stopwatch is one by itself
+        let is_there = |name: &str| match name {
+            "overview" => is_on("session"),
+            name if name.starts_with("notes") => is_on("notes"),
+            name => is_on(name),
+        };
+        let widgets = config.widgets.iter().zip(0u8..).filter(|((name, widget), _)| widget.shown && !widget.key.is_empty() && is_there(name));
+        keys.extend(widgets.map(|((_, widget), number)| (Action::OneWidget(number), &widget.key)));
+    }
     if is_on("texts") {
         let texts = config.texts.iter().zip(0u8..).filter(|(text, _)| !text.key.is_empty());
         keys.extend(texts.map(|(text, number)| (Action::Type(number), &text.key)));
@@ -2165,6 +2193,29 @@ mod tests {
         assert!(!uses(&config, Action::Texts) && !uses(&config, Action::ResetStopwatch));
         config.off.insert("widgets".into());
         assert!(!uses(&config, Action::Widgets) && !uses(&config, Action::Stopwatch));
+    }
+
+    #[test]
+    fn a_widget_has_its_key_once_the_user_has_it() {
+        let mut config = Config::default();
+        let keys = |config: &Config| -> Vec<(String, String)> {
+            let all = wanted_hotkeys(config).into_iter();
+            let name = |number: u8| config.widgets.keys().nth(number.into()).unwrap().clone();
+            all.filter_map(|(action, key)| if let Action::OneWidget(number) = action { Some((name(number), key.clone())) } else { None }).collect()
+        };
+        for (name, key) in [("overview", "F7"), ("stopwatch", "F8"), ("notes", "F9")] {
+            config.widgets.get_mut(name).unwrap().key = key.into();
+        }
+        assert_eq!(keys(&config), []);
+        for name in ["overview", "stopwatch", "notes", "wealth"] {
+            config.widgets.get_mut(name).unwrap().shown = true;
+        }
+        // The key brings back what it hides
+        config.widgets.get_mut("notes").unwrap().hidden = true;
+        let pair = |name: &str, key: &str| (name.to_owned(), key.to_owned());
+        assert_eq!(keys(&config), [pair("notes", "F9"), pair("overview", "F7"), pair("stopwatch", "F8")]);
+        config.off.insert("session".into());
+        assert_eq!(keys(&config), [pair("notes", "F9"), pair("stopwatch", "F8")]);
     }
 
     /// Grinding Gear Games allows one picture of the game for each key press, so nothing else may ask for one.

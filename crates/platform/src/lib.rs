@@ -39,6 +39,8 @@ pub enum Action {
     /// Ticks the next step of the guide.
     GuideStep,
     Widgets,
+    /// Shows or hides the widget with this number.
+    OneWidget(u8),
     /// Types the text with this number into the game.
     Type(u8),
 }

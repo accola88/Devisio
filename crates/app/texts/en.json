@@ -283,7 +283,6 @@
   "exalted_orb": "Exalted Orb",
   "count": "Amount",
   "set": "Set",
-  "wealth_empty": "Open your stash and press %1 on each stack of currency. Devisio counts it and works out what it is worth.",
   "now": "now",
   "days_all": "All",
   "wg_currency": "Currency",
@@ -394,7 +393,7 @@
   "ai_refused": "The AI did not want to answer this.",
   "ai_failed": "The AI could not help: %1",
   "s_account": "Account name",
-  "s_stash_key": "Prices on the items",
+  "s_stash_key": "Show prices, take over the currency tab",
   "s_stash_where": "Prices right on the items: set this up in the overview under “Stash”.",
   "s_stash_prices": "Search the prices in the stash by itself (one every 15 s)",
   "s_marks": "Checked prices in the stash",
@@ -682,5 +681,10 @@
   "u_failed": "That did not work: %1",
   "u_page": "What is new",
   "u_manual": "Update it the way you installed it, for example with your package manager.",
-  "u_tray": "Update to %1"
+  "u_tray": "Update to %1",
+  "m_overview": "Session overview",
+  "tab_counted": "Added to your wealth: %1 currencies",
+  "tab_unread": "Not read: %1",
+  "wealth_tab": "Open the currency tab of your stash and press %1 to add all amounts to your wealth at once.",
+  "widget_key": "Key to show and hide it"
 }

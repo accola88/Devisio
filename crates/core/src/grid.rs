@@ -328,11 +328,13 @@ mod tests {
     fn tells_every_layout_in_real_screenshots() {
         for layout in layouts() {
             let (image, left, top) = real(layout);
-            for scale in [1.0, 0.89, 1.6] {
-                let image = image.scaled(scale);
+            // Below that the lines of small cells are too faint in a part of the layouts
+            for height in [900.0, 1080.0, 1125.0, 1200.0, 1440.0, 1600.0, 2160.0, 2880.0] {
+                let scale = height / 1125.0;
+                let image = image.smooth(scale);
                 let grid_of = |other| moved(Grid::of(2000.0, 1125.0, other, Correction::default()), left, top, scale);
-                assert_eq!(find_layout(&image.picture(), grid_of), Some(layout), "at {scale}");
-                assert_eq!(find_layout(&image.as_raw().picture(), grid_of), Some(layout), "raw at {scale}");
+                assert_eq!(find_layout(&image.picture(), grid_of), Some(layout), "at {height}");
+                assert_eq!(find_layout(&image.as_raw().picture(), grid_of), Some(layout), "raw at {height}");
             }
         }
     }

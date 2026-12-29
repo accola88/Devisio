@@ -113,6 +113,14 @@ ColumnLayout {
             Hint { visible: parent.hovered; text: Texts.t("wealth_count_hint", tab.key) }
         }
     }
+    Caption {
+        Layout.fillWidth: true
+        visible: tab.part === "currency" && tab.wealth.held.length > 0
+        text: Texts.t("wealth_tab", tab.host.config.stash.key)
+        size: 13
+        color: Theme.dim
+        wrapMode: Text.Wrap
+    }
     Rows {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -139,7 +147,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: tab.change === null
-        hint: Texts.t(tab.part === "currency" ? "wealth_empty" : "wealth_items_empty", tab.key)
+        hint: tab.part === "currency" ? Texts.t("wealth_tab", tab.host.config.stash.key) : Texts.t("wealth_items_empty", tab.key)
         model: tab.part === "currency" ? tab.wealth.held : tab.wealth.checked
         delegate: Rectangle {
             id: row

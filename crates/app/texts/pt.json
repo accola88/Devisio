@@ -283,7 +283,6 @@
   "exalted_orb": "Orbe Exaltado",
   "count": "Quantidade",
   "set": "Definir",
-  "wealth_empty": "Abra seu baú e pressione %1 em cada pilha de moeda. O Devisio a conta e calcula o valor.",
   "now": "agora",
   "days_all": "Tudo",
   "wg_currency": "Moeda",
@@ -394,7 +393,7 @@
   "ai_refused": "A IA não quis responder a isto.",
   "ai_failed": "A IA não conseguiu ajudar: %1",
   "s_account": "Nome da conta",
-  "s_stash_key": "Preços nos itens",
+  "s_stash_key": "Mostrar preços, ler a aba de moedas",
   "s_stash_where": "Preços direto nos itens: configure isso na visão geral, em “Baú”.",
   "s_stash_prices": "Buscar sozinho os preços no baú (um a cada 15 s)",
   "s_marks": "Preços verificados no baú",
@@ -682,5 +681,10 @@
   "u_failed": "Não funcionou: %1",
   "u_page": "Novidades",
   "u_manual": "Atualize da mesma forma que instalou, por exemplo com o seu gerenciador de pacotes.",
-  "u_tray": "Atualizar para %1"
+  "u_tray": "Atualizar para %1",
+  "m_overview": "Resumo da sessão",
+  "tab_counted": "Adicionadas à sua riqueza: %1 moedas",
+  "tab_unread": "Não lidas: %1",
+  "wealth_tab": "Abra a aba de moedas do seu baú e pressione %1 para adicionar todas as quantidades à sua riqueza de uma vez.",
+  "widget_key": "Tecla para mostrar e ocultar"
 }

@@ -40,6 +40,34 @@ impl Image {
         Picture { width: self.width, height: self.height, rgb: &self.rgb }
     }
 
+    /// The same picture smaller or larger, with mixed pixels.
+    pub fn smooth(&self, scale: f64) -> Self {
+        let (width, height) = ((self.width as f64 * scale) as usize, (self.height as f64 * scale) as usize);
+        // The parts of the pixels along one side that one new pixel covers, or two neighbours when it is smaller than one
+        let parts = |at: usize, most: usize| -> Vec<(usize, f64)> {
+            let (middle, half) = ((at as f64 + 0.5) / scale, (0.5 / scale).max(0.5));
+            let (from, to) = ((middle - half).max(0.0), (middle + half).min(most as f64));
+            (from as usize..(to.ceil() as usize).min(most)).map(|n| (n, ((n + 1) as f64).min(to) - (n as f64).max(from))).collect()
+        };
+        let columns: Vec<_> = (0..width).map(|x| parts(x, self.width)).collect();
+        let mut rgb = Vec::with_capacity(width * height * 3);
+        for y in 0..height {
+            let lines = parts(y, self.height);
+            for column in &columns {
+                let (mut sum, mut all) = ([0.0; 3], 0.0);
+                for (line, down) in &lines {
+                    for (x, right) in column {
+                        let at = (line * self.width + x) * 3;
+                        (0..3).for_each(|c| sum[c] += f64::from(self.rgb[at + c]) * down * right);
+                        all += down * right;
+                    }
+                }
+                rgb.extend(sum.map(|s| (s / all).round() as u8));
+            }
+        }
+        Self { width, height, rgb }
+    }
+
     /// The picture as gamescope gives it raw: whole levels, but one colour for each four pixels.
     pub fn as_raw(&self) -> Self {
         let color = |x: usize, y: usize| {

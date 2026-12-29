@@ -283,7 +283,6 @@
   "exalted_orb": "Erhabene Sphäre",
   "count": "Anzahl",
   "set": "Setzen",
-  "wealth_empty": "Öffne deine Truhe und drück %1 auf jedem Stapel Währung. Devisio zählt ihn mit und rechnet den Kurs.",
   "now": "jetzt",
   "days_all": "Alles",
   "wg_currency": "Währung",
@@ -394,7 +393,7 @@
   "ai_refused": "Die KI wollte dazu nichts sagen.",
   "ai_failed": "Die KI konnte nicht helfen: %1",
   "s_account": "Kontoname",
-  "s_stash_key": "Preise auf den Gegenständen",
+  "s_stash_key": "Preise zeigen, Währungsfach übernehmen",
   "s_stash_where": "Preise direkt auf den Gegenständen: In der Übersicht unter „Truhe“ einrichten.",
   "s_stash_prices": "Preise in der Truhe von selbst suchen (alle 15 s einer)",
   "s_marks": "Geprüfte Preise in der Truhe",
@@ -682,5 +681,10 @@
   "u_failed": "Das hat nicht geklappt: %1",
   "u_page": "Was ist neu",
   "u_manual": "Aktualisiere sie so, wie du Devisio installiert hast, zum Beispiel mit deiner Paketverwaltung.",
-  "u_tray": "Auf %1 aktualisieren"
+  "u_tray": "Auf %1 aktualisieren",
+  "m_overview": "Sitzungsübersicht",
+  "tab_counted": "Ins Vermögen übernommen: %1 Währungen",
+  "tab_unread": "Nicht gelesen: %1",
+  "wealth_tab": "Öffne das Währungsfach deiner Truhe und drück %1, dann kommen alle Mengen auf einmal ins Vermögen.",
+  "widget_key": "Taste zum Ein- und Ausblenden"
 }

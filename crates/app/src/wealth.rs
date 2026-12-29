@@ -258,6 +258,22 @@ impl Wealth {
         before
     }
 
+    /// The user looked at the whole tab for currency, which holds all of these. A count of 0 says that a cell is empty. With
+    /// `is_all` the tab has nothing else, so what it had before is gone.
+    pub fn take_tab(&mut self, league: &str, counts: &BTreeMap<String, (Spot, u32)>, is_all: bool, pages: &[u64], time: u64) {
+        let held = &self.leagues.entry(league.to_owned()).or_default().held;
+        let is_gone = |(name, stacks): &(&String, &Vec<Stack>)| !counts.contains_key(*name) && stacks.iter().any(|s| s.count > 0 && s.spot.is_some_and(|spot| spot.is_single));
+        let gone: Vec<(String, Spot)> = held
+            .iter()
+            .filter(|entry| is_all && is_gone(entry))
+            .filter_map(|(name, stacks)| Some((name.clone(), stacks.iter().filter_map(|s| s.spot).find(|spot| spot.is_single)?)))
+            .collect();
+        let known: Vec<_> = counts.iter().filter(|(name, (_, count))| *count > 0 || held.get(*name).is_some_and(|stacks| count_of(stacks) > 0)).map(|(name, stack)| (name.clone(), *stack)).collect();
+        for (name, (spot, count)) in known.into_iter().chain(gone.into_iter().map(|(name, spot)| (name, (spot, 0)))) {
+            self.count(league, &name, spot, count, pages, time);
+        }
+    }
+
     /// The items without those that count here already: a stack with a price is for sale and never counts here, but one
     /// without can be the one with the same number that the user checked, or a part of the number they entered.
     pub fn uncounted<'a>(&self, league: &str, items: &'a [StashItem]) -> Vec<&'a StashItem> {
@@ -428,6 +444,29 @@ mod tests {
         assert_eq!(chaos(&wealth), (30, 2));
         wealth.set("Standard", counts(&[("Chaos Orb", 0), ("Divine Orb", 0)]), NOW);
         assert!(held(&wealth).is_empty());
+    }
+
+    #[test]
+    fn takes_over_a_whole_tab() {
+        let mut wealth = Wealth::default();
+        let tab = |x: f64| Spot { is_exact: true, is_single: true, ..cursor(x, 0.2) };
+        let counts = |all: &[(&str, f64, u32)]| all.iter().map(|(name, x, count)| ((*name).to_owned(), (tab(*x), *count))).collect::<BTreeMap<_, _>>();
+        let held = |wealth: &Wealth| -> Vec<(String, u64)> { wealth.leagues["Standard"].held.iter().map(|(name, stacks)| (name.clone(), count_of(stacks))).collect() };
+        let list = |all: &[(&str, u64)]| all.iter().map(|(name, count)| ((*name).to_owned(), *count)).collect::<Vec<_>>();
+        // One in the inventory, one that was checked in this tab, and an entered number
+        check(&mut wealth, cursor(0.8, 0.6), 4, NOW);
+        check(&mut wealth, cursor(0.1, 0.2), 18, NOW);
+        wealth.set("Standard", BTreeMap::from([("Regal Orb".to_owned(), 9)]), NOW);
+        wealth.take_tab("Standard", &counts(&[("Chaos Orb", 0.1, 20), ("Regal Orb", 0.2, 45), ("Vaal Orb", 0.3, 0), ("Owl Idol", 0.4, 1)]), true, &[], NOW);
+        assert_eq!(held(&wealth), list(&[("Chaos Orb", 24), ("Owl Idol", 1), ("Regal Orb", 45)]));
+        // The same again changes nothing
+        wealth.take_tab("Standard", &counts(&[("Chaos Orb", 0.1, 20), ("Regal Orb", 0.2, 45), ("Owl Idol", 0.4, 1)]), true, &[], NOW + 2 * MERGED);
+        assert_eq!(held(&wealth), list(&[("Chaos Orb", 24), ("Owl Idol", 1), ("Regal Orb", 45)]));
+        // Something could not be read, which can be the idol
+        wealth.take_tab("Standard", &counts(&[("Chaos Orb", 0.1, 0), ("Regal Orb", 0.2, 46)]), false, &[], NOW + 2 * MERGED);
+        assert_eq!(held(&wealth), list(&[("Chaos Orb", 4), ("Owl Idol", 1), ("Regal Orb", 46)]));
+        wealth.take_tab("Standard", &counts(&[("Regal Orb", 0.2, 46)]), true, &[], NOW + 2 * MERGED);
+        assert_eq!(held(&wealth), list(&[("Chaos Orb", 4), ("Owl Idol", 0), ("Regal Orb", 46)]));
     }
 
     #[test]

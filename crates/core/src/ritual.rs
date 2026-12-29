@@ -299,12 +299,13 @@ mod tests {
     fn finds_the_items_of_a_stash_tab() {
         let real = ["1,0 1x1", "2,0 1x1", "1,1 1x1", "3,0 2x4", "5,2 1x1", "6,2 1x2", "3,4 2x2", "6,4 1x2", "2,7 2x1", "4,6 2x2", "0,7 1x1"];
         let tab = fixtures::color("grid/full-tab-2160");
-        for scale in [1.0, 1.5, 2.0] {
-            let image = tab.scaled(scale);
+        for height in [720.0, 800.0, 900.0, 1080.0, 1200.0, 1440.0, 1600.0, 2160.0, 2880.0] {
+            let scale = height / 1080.0;
+            let image = tab.smooth(scale);
             let grid = Grid { left: 0.0, top: 0.0, cell: image.width as f64 / 7.0 };
             let found: Vec<String> = items(&image.picture(), grid, (7, 8)).iter().map(|c| format!("{},{} {}x{}", c.x, c.y, c.w, c.h)).collect();
             for item in real {
-                assert!(found.iter().any(|f| f == item), "{item} at {scale}: {found:?}");
+                assert!(found.iter().any(|f| f == item), "{item} at {height}: {found:?}");
             }
         }
     }
@@ -313,16 +314,19 @@ mod tests {
     fn finds_the_items_in_real_screenshots() {
         for (name, items) in [("ritual", WITH_TRIBUTE), ("controller-ritual", WITH_TRIBUTE), ("ritual-no-tribute", WITHOUT_TRIBUTE)] {
             let (image, left, top) = real(name);
-            for scale in [1.0, 1.281, 1.922] {
-                let image = image.scaled(scale);
+            for height in [720.0, 800.0, 900.0, 1080.0, 1124.0, 1200.0, 1440.0, 1600.0, 2160.0, 2880.0] {
+                let scale = height / 1124.0;
+                let image = image.smooth(scale);
                 let (grid, found) = find_with(&image.picture(), |place| moved(grid_at(VIEW, place), left, top, scale)).unwrap();
                 let found: Vec<String> = found.iter().map(|c| format!("{},{} {}x{}", c.x, c.y, c.w, c.h)).collect();
-                assert_eq!(found, items, "{name} at {scale}");
+                assert_eq!(found, items, "{name} at {height}");
                 let place = Place { controller: name.starts_with("controller"), from_middle: true };
-                assert_eq!(grid, moved(grid_at(VIEW, place), left, top, scale));
+                // The places with a mouse and with a controller are less than a pixel apart
+                let wanted = moved(grid_at(VIEW, place), left, top, scale);
+                assert!((grid.left - wanted.left).abs() < scale && (grid.top - wanted.top).abs() < scale, "{name} at {height}: {grid:?}");
                 let (_, raw) = find_with(&image.as_raw().picture(), |place| moved(grid_at(VIEW, place), left, top, scale)).unwrap();
                 let raw: Vec<String> = raw.iter().map(|c| format!("{},{} {}x{}", c.x, c.y, c.w, c.h)).collect();
-                assert_eq!(raw, items, "{name} raw at {scale}");
+                assert_eq!(raw, items, "{name} raw at {height}");
             }
         }
     }

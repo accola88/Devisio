@@ -5,6 +5,8 @@ import QtQuick.Layouts
 ColumnLayout {
     id: tab
     required property var host
+    /// Over the game, where nobody writes.
+    property bool plain: false
     readonly property real u: host.u
     readonly property var session: host.journal.session
     function worth(value: var): string { return value === null ? "–" : Texts.price(Texts.inDivines(value, host.market.divine)); }
@@ -90,6 +92,7 @@ ColumnLayout {
         }
     }
     Fold {
+        visible: !tab.plain
         text: Texts.t("session_enter")
         summary: open ? "" : tab.host.journal.strategy
         RowLayout {

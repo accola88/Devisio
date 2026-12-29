@@ -47,6 +47,8 @@ Window {
     /// Their settings, by the name.
     property var placed: ({})
     property var titleOf: name => name
+    /// What to tell about a hotkey that something else has too.
+    property var keyWarning: key => ""
     signal changeWidget(string name, var changes)
     signal arrangeWidgets()
 
