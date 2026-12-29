@@ -2,7 +2,8 @@
 //!
 //! `sold watch FILE` writes the newest offers of rare and unique items. `sold price FILE MINUTES COUNT` looks after so many
 //! minutes which of them are gone, and prices up to COUNT of those from their text, the way a price check does.
-//! `sold goods EXCHANGE_CACHE` tells how close the price of goods comes to the trades of later hours, without the trade site.
+//! `sold goods` tells how close the price of goods comes to the trades of later hours, and `sold prices` lists the prices of now,
+//! both without the trade site. `LEAGUE` names the league and `EXCHANGE` the file with the trades of the exchange.
 //!
 //! Only offers that can be bought at once count, so what is gone was bought, except for the few that were withdrawn.
 
@@ -208,6 +209,16 @@ fn goods() {
     }
 }
 
+/// What Devisio says now about everything on the exchange, to compare it with other sites.
+fn prices() {
+    let all = exchange();
+    for name in all.names() {
+        if let Some(own) = all.price(&name) {
+            println!("{}", json!({ "name": name, "own": own.price, "reliability": format!("{:?}", own.reliability) }));
+        }
+    }
+}
+
 fn main() {
     log::set_logger(&Notice).expect("the only logger");
     log::set_max_level(log::LevelFilter::Warn);
@@ -216,6 +227,7 @@ fn main() {
         ["watch", file] => watch(file),
         ["price", file, minutes, count] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number")),
         ["goods"] => goods(),
-        _ => eprintln!("sold watch FILE | sold price FILE MINUTES COUNT | sold goods"),
+        ["prices"] => prices(),
+        _ => eprintln!("sold watch FILE | sold price FILE MINUTES COUNT | sold goods | sold prices"),
     }
 }
