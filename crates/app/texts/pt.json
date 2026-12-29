@@ -62,6 +62,7 @@
   "no_rate": "Sem preço: a moeda de %1 ofertas não tem cotação conhecida no momento.",
   "unknown_item": "Item desconhecido: %1",
   "nothing_copied": "Nenhum item sob o cursor.",
+  "nothing_copied_gnome": "Nenhum item sob o cursor. Se o GNOME perguntar sobre \"interação remota\", permita: é assim que o Devisio copia o item.",
   "limited": "O site de comércio permite a próxima busca em %1 s.",
   "site": "O site de comércio informa: %1",
   "network": "Não é possível acessar o site de comércio. %1",

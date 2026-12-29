@@ -62,6 +62,7 @@
   "no_rate": "No price: the currency of %1 offers has no known rate right now.",
   "unknown_item": "Unknown item: %1",
   "nothing_copied": "No item under the cursor.",
+  "nothing_copied_gnome": "No item under the cursor. If GNOME asks for \"remote interaction\", allow it, since Devisio copies the item with it.",
   "limited": "The trade site allows the next search in %1 s.",
   "site": "The trade site reports: %1",
   "network": "The trade site cannot be reached. %1",

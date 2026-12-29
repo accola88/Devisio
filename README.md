@@ -171,10 +171,12 @@ does not start, the old one stays, and you can build the new version from the so
 
 ## Known limits
 
-- It is tested on KDE Plasma 6 only. There it follows the game window. On other desktops with the layer shell protocol,
-  such as Hyprland and Sway, it opens on the active monitor.
+- In daily use it is only tested on KDE Plasma 6, where it follows the game window. On GNOME, Sway, labwc and Xfce the price
+  check and the overview were tested with a stand-in for the game. On other desktops with the layer shell protocol, such as
+  Sway, it opens on the active monitor.
 - GNOME has no layer shell, so Devisio uses an X11 overlay there. In it, numbers change with the mouse wheel only,
-  since typed keys go to the game. This is not tested on GNOME itself.
+  since typed keys go to the game.
+- GNOME asks once whether to allow "remote interaction" when Devisio copies the first item. Without it, no item can be read.
 - The gaming mode of the Steam Deck is not supported yet, but its desktop mode should be.
 - Without gamescope, the desktop may ask for permission before Devisio can send the copy command.
 - Prices in the stash work for public tabs only, and new items show up there after some minutes. Other tabs need an approval

@@ -518,6 +518,8 @@ struct Engine {
     /// The command of each plugin when the user switched it on.
     approved: BTreeMap<String, String>,
     is_connected: bool,
+    /// GNOME wants a permission before a program may press keys in a window of X11.
+    may_ask_for_keys: bool,
     data: Store,
     cache: Store,
     exchange: Exchange,
@@ -623,6 +625,7 @@ impl Engine {
             plugins: Plugins::default(),
             approved: BTreeMap::new(),
             is_connected: false,
+            may_ask_for_keys: false,
             data: Store::of_user(),
             cache: Store::new(cache_folder()),
             exchange: Exchange::default(),
@@ -1517,7 +1520,9 @@ impl Engine {
             GameEvent::Connected { link } => {
                 log::info!("game found: {link}");
                 // Now the options of the running gamescope are known
-                (self.emit)(Event::System(system_view()));
+                let system = system_view();
+                self.may_ask_for_keys = system.desktop == "GNOME (Wayland)" && link.starts_with("Xwayland");
+                (self.emit)(Event::System(system));
                 self.is_connected = true;
                 self.renew_leagues();
                 self.stash.visit();
@@ -1558,7 +1563,8 @@ impl Engine {
             GameEvent::NothingCopied => {
                 self.watch(Watch::All);
                 self.forget_item();
-                (self.emit)(Event::BadItem { problem: "nothing_copied", detail: String::new(), cursor: None });
+                let problem = if self.may_ask_for_keys { "nothing_copied_gnome" } else { "nothing_copied" };
+                (self.emit)(Event::BadItem { problem, detail: String::new(), cursor: None });
             }
             GameEvent::Pressed(action) => {
                 self.watch(Watch::All);

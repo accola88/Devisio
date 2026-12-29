@@ -11,7 +11,7 @@ thiserror.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 png = "0.18"
 wayland-client = "0.31"
-rustix = { version = "1", features = ["event", "process"] }
+rustix = { version = "1", features = ["event", "net", "process"] }
 libc = "0.2"
 x11rb = { version = "0.13", features = ["xtest", "xfixes", "xinput"] }
 

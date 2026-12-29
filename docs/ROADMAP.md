@@ -47,6 +47,6 @@ needed where the game's own interface asks for one.
   still need some.
 - **Crafting chances** are not published by the game. The data only tells whether a modifier can appear, so Devisio shows
   no chances.
-- **GNOME** has no layer shell. The X11 overlay should work there, but someone has to test it.
+- **GNOME** has no layer shell. The X11 overlay works there with a stand-in for the game, but nobody has played with it yet.
 - **The Steam Deck's gaming mode** needs its own way to draw over the game.
 - **Price estimates by a local model** need enough price history first. Devisio collects it from now on.

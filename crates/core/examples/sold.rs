@@ -112,7 +112,8 @@ fn watch(file: &str) {
                 "stats": [{ "type": "and", "filters": [] }],
                 "filters": {
                     "type_filters": { "filters": { "category": { "option": category }, "rarity": { "option": rarity } } },
-                    "trade_filters": { "filters": { "price": { "min": least } } },
+                    // Without the age the site answers with offers that no one wanted for two days
+                    "trade_filters": { "filters": { "price": { "min": least }, "indexed": { "option": "1hour" } } },
                 },
             },
             "sort": { "indexed": "desc" },

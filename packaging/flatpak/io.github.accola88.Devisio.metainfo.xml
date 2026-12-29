@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>org.devisio.Devisio</id>
+  <id>io.github.accola88.Devisio</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-only</project_license>
   <name>Devisio</name>
   <summary>Price checker and overlay for Path of Exile 2</summary>
   <summary xml:lang="de">Preisprüfung und Overlay für Path of Exile 2</summary>
-  <developer id="org.devisio">
+  <developer id="io.github.accola88">
     <name>The Devisio project</name>
   </developer>
+  <url type="homepage">https://github.com/accola88/Devisio</url>
+  <url type="bugtracker">https://github.com/accola88/Devisio/issues</url>
+  <url type="vcs-browser">https://github.com/accola88/Devisio</url>
   <description>
     <p>
       Press a key over an item, and Devisio shows a quick, a fair and a high price together with the listings behind them.
@@ -29,7 +32,7 @@
       Grinding Gear Games und wird von dort nicht unterstützt.
     </p>
   </description>
-  <launchable type="desktop-id">org.devisio.Devisio.desktop</launchable>
+  <launchable type="desktop-id">io.github.accola88.Devisio.desktop</launchable>
   <categories>
     <category>Game</category>
   </categories>

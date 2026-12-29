@@ -62,6 +62,7 @@
   "no_rate": "Pas de prix : la monnaie de %1 offres n'a pas de cours connu pour l'instant.",
   "unknown_item": "Objet inconnu : %1",
   "nothing_copied": "Aucun objet sous le curseur.",
+  "nothing_copied_gnome": "Aucun objet sous le curseur. Si GNOME demande une « interaction à distance », autorise-la : Devisio copie l'objet ainsi.",
   "limited": "Le site de commerce autorise la prochaine recherche dans %1 s.",
   "site": "Le site de commerce signale : %1",
   "network": "Le site de commerce est injoignable. %1",

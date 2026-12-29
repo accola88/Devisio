@@ -7,6 +7,7 @@
 mod gamescope;
 mod picture;
 mod sandbox;
+mod servers;
 mod system;
 mod x11;
 
@@ -136,8 +137,9 @@ pub fn start(hotkeys: Vec<(Action, Chord)>, on_event: impl Fn(GameEvent) + Send 
 
 fn run(mut hotkeys: Vec<(Action, Chord)>, commands: Receiver<Command>, bell: &OwnedFd, on_event: &dyn Fn(GameEvent)) {
     let mut wheel = false;
+    let mut servers = servers::Servers::default();
     loop {
-        if let Some(mut game) = displays().iter().find_map(|d| x11::Game::find(d)) {
+        if let Some(mut game) = displays(&mut servers).iter().find_map(|d| x11::Game::find(d)) {
             on_event(GameEvent::Connected { link: game.describe() });
             match game.serve(&mut hotkeys, &mut wheel, &commands, bell, on_event) {
                 x11::End::Stopped => return,
@@ -158,9 +160,9 @@ fn run(mut hotkeys: Vec<(Action, Chord)>, commands: Receiver<Command>, bell: &Ow
     }
 }
 
-/// Every X server of the system, the newest first, since gamescope starts its own after the desktop's.
+/// Every X server of the system that answers, the newest first, since gamescope starts its own after the desktop's.
 /// `DEVISIO_DISPLAY` limits the search to one, which the tests use.
-fn displays() -> Vec<String> {
+fn displays(servers: &mut servers::Servers) -> Vec<String> {
     if let Ok(only) = std::env::var("DEVISIO_DISPLAY") {
         return vec![only];
     }
@@ -177,5 +179,5 @@ fn displays() -> Vec<String> {
     }
     numbers.sort_unstable_by(|a, b| b.cmp(a));
     numbers.dedup();
-    numbers.iter().map(|n| format!(":{n}")).collect()
+    numbers.into_iter().filter(|&n| servers.answers(n)).map(|n| format!(":{n}")).collect()
 }

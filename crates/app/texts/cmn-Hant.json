@@ -62,6 +62,7 @@
   "no_rate": "沒有價格：目前 %1 出價所用的通貨沒有已知匯率。",
   "unknown_item": "未知物品：%1",
   "nothing_copied": "游標下沒有物品。",
+  "nothing_copied_gnome": "游標下沒有物品。如果 GNOME 詢問是否允許「遠端互動」，請允許：Devisio 用它來複製物品。",
   "limited": "交易網站要 %1 秒後才允許下一次搜尋。",
   "site": "交易網站回報：%1",
   "network": "無法連上交易網站。%1",

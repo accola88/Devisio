@@ -62,6 +62,7 @@
   "no_rate": "Kein Preis: Für %1 Angebote fehlt gerade der Kurs ihrer Währung.",
   "unknown_item": "Unbekannter Gegenstand: %1",
   "nothing_copied": "Kein Gegenstand unter dem Mauszeiger.",
+  "nothing_copied_gnome": "Kein Gegenstand unter dem Mauszeiger. Fragt GNOME nach „Fernsteuerung“, erlaube sie: Damit kopiert Devisio den Gegenstand.",
   "limited": "Die Handelsseite erlaubt die nächste Suche in %1 s.",
   "site": "Die Handelsseite meldet: %1",
   "network": "Die Handelsseite ist nicht erreichbar. %1",

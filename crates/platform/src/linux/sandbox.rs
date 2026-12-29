@@ -4,8 +4,7 @@
 //! gamescope can still be reached by its abstract name, since the sandbox shares the network with the system.
 
 use std::os::fd::AsRawFd;
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 /// The name of the Flatpak, or None outside of one.
@@ -36,9 +35,8 @@ fn listed(sockets: &str) -> impl Iterator<Item = u32> + '_ {
 
 /// Everyone can take such a name, and a false server could pretend to be the game.
 fn is_trusted(number: u32) -> bool {
-    let address = SocketAddr::from_abstract_name(format!("/tmp/.X11-unix/X{number}"));
-    let owner = address.and_then(|address| owner(&UnixStream::connect_addr(&address)?));
-    owner.is_ok_and(|owner| owner == rustix::process::getuid().as_raw())
+    let owner = super::servers::reach(number).and_then(|stream| owner(&stream).ok());
+    owner == Some(rustix::process::getuid().as_raw())
 }
 
 /// The user that runs the other end. Not with rustix, whose type for it cannot hold the process number 0, and that is what

@@ -1,5 +1,5 @@
 # Builds the source this file lies in, see README.md here.
-id: org.devisio.Devisio
+id: io.github.accola88.Devisio
 runtime: org.kde.Platform
 runtime-version: '6.12'
 sdk: org.kde.Sdk
