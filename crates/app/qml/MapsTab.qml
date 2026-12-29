@@ -6,13 +6,14 @@ ColumnLayout {
     id: tab
     required property var host
     readonly property real u: host.u
-    readonly property var own: host.config.map_ratings
+    readonly property string profile: Theme.profiles[host.config.map_profile] ?? Theme.profiles[0]
+    readonly property var own: host.config[profile]
     property string part: "danger"
     /// Empty for the usual rating.
     function rate(id: string, value: string) {
         const ratings = Object.assign({}, own);
         delete ratings[id];
-        host.changed("map_ratings", value ? Object.assign(ratings, { [id]: value }) : ratings);
+        host.changed(profile, value ? Object.assign(ratings, { [id]: value }) : ratings);
     }
     spacing: 8 * u
 
@@ -49,6 +50,11 @@ ColumnLayout {
         HotkeyInput { value: tab.host.config.maps_key; onEdited: value => tab.host.changed("maps_key", value) }
         ActionButton { quiet: true; visible: tab.host.config.maps_key !== ""; text: "✕"; Accessible.name: Texts.t("remove"); onClicked: tab.host.changed("maps_key", "") }
     }
+    SettingRow {
+        visible: tab.part === "danger"
+        text: Texts.t("map_profile")
+        Profiles { u: tab.u; value: tab.host.config.map_profile; onEdited: value => tab.host.changed("map_profile", value) }
+    }
     TextLine { id: search; visible: tab.part === "danger"; Layout.fillWidth: true; placeholderText: Texts.t("search_mods") }
     Rows {
         visible: tab.part === "danger"
@@ -65,13 +71,13 @@ ColumnLayout {
             RowLayout {
                 spacing: 0
                 Repeater {
-                    model: ["fine", "careful", "avoid"]
+                    model: ["good", "fine", "careful", "avoid"]
                     Rectangle {
                         id: step
                         required property string modelData
                         readonly property bool isOwn: tab.own[row.modelData.id] === modelData
                         readonly property bool isUsual: !(row.modelData.id in tab.own) && row.modelData.usual === modelData
-                        readonly property color shade: ({ fine: Theme.good, careful: Theme.warn, avoid: Theme.bad })[modelData]
+                        readonly property color shade: Theme.rating(modelData)
                         implicitWidth: 34 * tab.u
                         implicitHeight: 26 * tab.u
                         color: isOwn ? shade : over.hovered ? Theme.pointed : "transparent"
@@ -84,7 +90,7 @@ ColumnLayout {
                         Hint { visible: over.hovered; text: step.isOwn ? Texts.t("rating_off") : step.isUsual ? Texts.t("usual", Texts.t(step.modelData)) : Texts.t(step.modelData) }
                         Text {
                             anchors.centerIn: parent
-                            text: ({ fine: "✓", careful: "!", avoid: "✕" })[step.modelData]
+                            text: ({ good: "★", fine: "✓", careful: "!", avoid: "✕" })[step.modelData]
                             textFormat: Text.PlainText
                             color: step.isOwn ? Theme.ground : step.isUsual ? step.shade : Theme.dim
                             font { bold: true; pixelSize: 14 * tab.u * Theme.textSize }

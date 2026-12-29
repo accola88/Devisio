@@ -56,12 +56,14 @@ Window {
         Desktop.show(win, monitor, "left", left, top);
     }
 
-    /// The next opinion after a click: careful, avoid, fine, and then the usual one again.
+    readonly property string profile: Theme.profiles[config.map_profile] ?? Theme.profiles[0]
+
+    /// The next opinion after a click: careful, avoid, good, fine, and then the usual one again.
     function turn(refs: string) {
-        const order = ["careful", "avoid", "fine"], ratings = Object.assign({}, config.map_ratings);
+        const order = ["careful", "avoid", "good", "fine"], ratings = Object.assign({}, config[profile]);
         const next = order[order.indexOf(ratings[refs]) + 1];
         delete ratings[refs];
-        changed("map_ratings", next ? Object.assign(ratings, { [refs]: next }) : ratings);
+        changed(profile, next ? Object.assign(ratings, { [refs]: next }) : ratings);
     }
 
     Frame {
@@ -79,6 +81,7 @@ Window {
             RowLayout {
                 Caption { Layout.fillWidth: true; text: Texts.t(win.map?.danger.rating ?? "fine"); size: 22; font.bold: true; color: win.map?.danger.rating === "fine" ? Theme.good : Theme.rating(win.map?.danger.rating ?? "fine") }
                 Caption { text: (win.map?.danger.score ?? 0) + " / 100"; size: 15; color: Theme.dim }
+                Profiles { Layout.leftMargin: 8 * win.u; u: win.u; value: win.config.map_profile; onEdited: value => win.changed("map_profile", value) }
             }
             Caption { Layout.fillWidth: true; visible: text !== ""; text: win.map?.props.join("  ·  ") ?? ""; size: 13.5; color: Theme.dim; wrapMode: Text.Wrap }
             Rule { Layout.fillWidth: true }
@@ -87,13 +90,14 @@ Window {
                 Rectangle {
                     id: row
                     required property var modelData
-                    readonly property bool isOwn: modelData.refs in win.config.map_ratings
+                    readonly property bool isOwn: modelData.refs in win.config[win.profile]
                     Layout.fillWidth: true
                     implicitHeight: line.implicitHeight + 7 * win.u
                     color: hover.hovered ? Theme.pointed : "transparent"
                     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: win.turn(row.modelData.refs) }
                     Rectangle { width: 3 * win.u; height: parent.height - 4 * win.u; y: 2 * win.u; color: Theme.rating(row.modelData.rating) }
+                    Rectangle { visible: row.modelData.rating === "good"; anchors.fill: parent; color: Qt.alpha(Theme.good, 0.12) }
                     RowLayout {
                         id: line
                         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 11 * win.u; rightMargin: 4 * win.u }

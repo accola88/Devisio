@@ -335,7 +335,7 @@ struct GoodsView {
 /// A waystone modifier the user can rate.
 #[derive(Debug, Serialize)]
 struct RatingView {
-    id: &'static str,
+    id: String,
     text: String,
     usual: Rating,
 }
@@ -1359,9 +1359,10 @@ impl Engine {
             })
         });
         let data = by_language(&self.config.language);
-        let rating = |id: &'static str| {
-            RatingView { id, text: danger::text(data, id), usual: danger::usual(id) }
-        };
+        // What the user rated on a waystone can be changed in the list too
+        let mut rated: Vec<&str> = danger::known().collect();
+        rated.extend(self.config.ratings().keys().map(String::as_str).filter(|id| !danger::known().any(|known| known == *id)));
+        let rating = |id: &str| RatingView { id: id.to_owned(), text: danger::text(data, id), usual: danger::usual(id) };
         (self.emit)(Event::Market(Box::new(MarketView {
             league: self.exchange_league.clone(),
             time: self.exchange.newest().unwrap_or(0),
@@ -1369,7 +1370,7 @@ impl Engine {
             divine: value_of(&self.exchange, "Divine Orb"),
             chaos: value_of(&self.exchange, "Chaos Orb"),
             goods: goods.collect(),
-            ratings: danger::known().map(rating).collect(),
+            ratings: rated.into_iter().map(rating).collect(),
         })));
     }
 
@@ -1423,7 +1424,7 @@ impl Engine {
             }
         }
         if self.is_on("maps") {
-            insight.danger = danger(item, &self.config.map_ratings);
+            insight.danger = danger(item, self.config.ratings());
         }
         if self.is_on("craft") {
             insight.craft = craft(item).filter(|_| insight.can_equip);
@@ -1885,9 +1886,10 @@ impl Engine {
             }
         }
         let old = std::mem::replace(&mut self.config, config);
-        if old.map_ratings != self.config.map_ratings {
+        if old.ratings() != self.config.ratings() {
             self.show_map(false);
             self.show_waystones();
+            self.show_market();
         }
         if let Some(link) = self.link.as_ref().filter(|_| old.stash.wheel != self.config.stash.wheel) {
             link.set_wheel(self.config.stash.wheel);

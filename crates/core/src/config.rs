@@ -308,8 +308,12 @@ pub struct Config {
     pub updates: bool,
     /// `auto`, `color`, `light` or `dark`.
     pub tray_icon: String,
-    /// What the user thinks of a waystone modifier, by its English text.
+    /// Which of the three profiles rates the waystones: 0, 1 or 2. Each is for another character or way to play.
+    pub map_profile: usize,
+    /// What the user thinks of a waystone modifier, by its English text. This is the first profile.
     pub map_ratings: BTreeMap<String, Rating>,
+    pub map_ratings_2: BTreeMap<String, Rating>,
+    pub map_ratings_3: BTreeMap<String, Rating>,
     pub stash: StashConfig,
     pub pictures: PictureConfig,
     pub hud: HudConfig,
@@ -362,7 +366,10 @@ impl Default for Config {
             autostart: false,
             updates: true,
             tray_icon: "auto".into(),
+            map_profile: 0,
             map_ratings: BTreeMap::new(),
+            map_ratings_2: BTreeMap::new(),
+            map_ratings_3: BTreeMap::new(),
             stash: StashConfig::default(),
             pictures: PictureConfig::default(),
             hud: HudConfig::default(),
@@ -408,6 +415,19 @@ pub fn folder() -> PathBuf {
 }
 
 impl Config {
+    pub fn all_ratings(&mut self) -> [&mut BTreeMap<String, Rating>; 3] {
+        [&mut self.map_ratings, &mut self.map_ratings_2, &mut self.map_ratings_3]
+    }
+
+    /// The ratings of waystone modifiers in the chosen profile.
+    pub fn ratings(&self) -> &BTreeMap<String, Rating> {
+        match self.map_profile {
+            1 => &self.map_ratings_2,
+            2 => &self.map_ratings_3,
+            _ => &self.map_ratings,
+        }
+    }
+
     /// The hotkeys besides those of the texts.
     pub fn own_keys(&self) -> Vec<&str> {
         let keys = [

@@ -14,6 +14,8 @@
 - A checked waystone keeps a green, yellow or red frame in your inventory or stash, so you can go through several and see which
   ones are too dangerous for you. The frame goes when you move the waystone or close the window. The price check does it too.
 - The ratings of waystone modifiers are set with one click each. Two of them told the opposite.
+- Waystone modifiers you look for can be marked as wanted, in green. Three profiles, I to III, keep ratings of their own, for example
+  for each character, and change with one click. Importing from Kalandra takes over all three.
 - "End session" works without maps or loot too, for example in the campaign. Sessions of a minute or more are kept, and each
   past one opens with a click or from the list at the top.
 - A single odd deal on the currency exchange no longer sets the price of rarely traded goods. A cheap essence could show 175

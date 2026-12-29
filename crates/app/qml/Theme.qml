@@ -46,8 +46,11 @@ QtObject {
         return change >= 1 ? good : change <= -1 ? bad : dim;
     }
 
+    /// The settings with the ratings of waystone modifiers in each profile.
+    readonly property var profiles: ["map_ratings", "map_ratings_2", "map_ratings_3"]
+
     function rating(name: string): color {
-        return { fine: dim, careful: warn, avoid: bad }[name] ?? text;
+        return { good: good, fine: dim, careful: warn, avoid: bad }[name] ?? text;
     }
 
     function damage(kind: string): color {

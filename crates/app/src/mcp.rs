@@ -150,7 +150,7 @@ impl Devisio {
                 let next: Vec<Value> = craft.steps.iter().map(price).collect();
                 json!({ "state": craft, "next_steps": next })
             });
-            Ok(json!({ "item_id": id(&item), "item": view(&item), "modifiers": modifiers(&filters), "craft": craft, "danger": danger(&item, &config.map_ratings) }))
+            Ok(json!({ "item_id": id(&item), "item": view(&item), "modifiers": modifiers(&filters), "craft": craft, "danger": danger(&item, config.ratings()) }))
         })
         .await
     }

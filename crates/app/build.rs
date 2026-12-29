@@ -1,7 +1,7 @@
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 
 const QML: &[&str] = &[
-    "Main", "PriceWindow", "SettingsWindow", "Frame", "Caption", "Rule", "ActionButton", "Tick", "NumberInput", "HotkeyInput",
+    "Main", "PriceWindow", "SettingsWindow", "Frame", "Caption", "Rule", "Profiles", "ActionButton", "Tick", "NumberInput", "HotkeyInput",
     "Choice", "Dial", "SettingRow", "FilterRow", "ListingRow", "PriceTag",
     "Fold", "Trace", "TextLine", "CraftFold", "Rows", "Figure", "CompanionWindow", "MarketTab", "WatchTab", "SessionTab", "TimeBar", "WealthTab", "WealthChart", "ShareBar",
     "GearTab", "MapsTab", "AtlasView", "NotesTab", "StashLayer", "StashTab", "SalesTab", "YieldView", "PicturesTab", "PictureLayer",

@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rating {
+    /// What the user looks for in a waystone. It takes no danger away.
+    Good,
     Fine,
     Careful,
     Avoid,
@@ -71,9 +73,17 @@ const WEIGHTS: &[(&str, f64, f64)] = &[
     ("Unique Monsters have # additional Rare Modifier", 9.0, 1.0),
 ];
 
-/// The modifiers the user can rate, as their English texts.
+/// Modifiers that make a waystone better. None is good by itself, since that depends on what the user farms.
+const REWARDS: &[&str] = &[
+    "#% increased Gold found in this Area", "#% increased Experience gain", "#% increased number of Monster Packs",
+    "#% increased Magic Pack Size", "Area has #% chance to contain a Strongbox", "Area contains # additional packs of Beasts",
+    "Area contains # additional packs of Undead", "Area contains # additional packs of Vaal Monsters",
+    "Area contains # additional packs of Ezomyte Monsters",
+];
+
+/// The modifiers that the user can always rate, as their English texts. Any other one can be rated on a waystone that has it.
 pub fn known() -> impl Iterator<Item = &'static str> {
-    WEIGHTS.iter().map(|w| w.0)
+    WEIGHTS.iter().map(|w| w.0).chain(REWARDS.iter().copied())
 }
 
 /// The modifier in a language. On waystones the player always gets less, never more.
@@ -114,7 +124,7 @@ pub fn danger(item: &Item, own: &BTreeMap<String, Rating>) -> Option<Danger> {
         let (weight, rating) = match own.get(refs) {
             Some(Rating::Avoid) => (judged.max(50.0), Rating::Avoid),
             Some(Rating::Careful) => (judged.clamp(CAREFUL, AVOID), Rating::Careful),
-            Some(Rating::Fine) => (0.0, Rating::Fine),
+            Some(own) => (0.0, *own),
             None if judged >= AVOID => (judged, Rating::Avoid),
             None if judged >= CAREFUL => (judged, Rating::Careful),
             None => (judged, Rating::Fine),
@@ -126,7 +136,14 @@ pub fn danger(item: &Item, own: &BTreeMap<String, Rating>) -> Option<Danger> {
         };
         threats.push((weight, Threat { refs: refs.clone(), text, rating }));
     }
-    threats.sort_by(|a, b| b.1.rating.cmp(&a.1.rating).then(b.0.total_cmp(&a.0)));
+    // What the user looks for stands before the many lines that do not matter
+    let place = |rating: Rating| match rating {
+        Rating::Avoid => 0,
+        Rating::Careful => 1,
+        Rating::Good => 2,
+        Rating::Fine => 3,
+    };
+    threats.sort_by(|a, b| place(a.1.rating).cmp(&place(b.1.rating)).then(b.0.total_cmp(&a.0)));
     let score = f64::min(score, 100.0).round() as u32;
     let worst = threats.first().map_or(Rating::Fine, |t| t.1.rating);
     let total = match score {
@@ -145,7 +162,7 @@ mod tests {
 
     #[test]
     fn knows_every_weighted_modifier() {
-        for (name, ..) in WEIGHTS {
+        for name in known() {
             assert!(crate::data::english().stat_by_ref(name, None).is_some(), "{name}");
         }
     }
@@ -171,5 +188,20 @@ mod tests {
         let strict = danger(&item, &own).unwrap();
         assert_eq!(strict.rating, Rating::Avoid);
         assert!(strict.threats[0].text.contains("18%") && strict.score > found.score);
+    }
+
+    #[test]
+    fn a_wanted_modifier_takes_no_danger_away() {
+        let read = |modifiers: &[&str]| {
+            let lines: String = modifiers.iter().map(|m| format!("{{ Prefix Modifier \"A\" (Tier: 1) }}\n{m}\n")).collect();
+            parse(&format!("Item Class: Waystones\nRarity: Rare\nA\nWaystone (Tier 15)\n--------\nItem Level: 81\n--------\n{lines}"), &TradeLists::default()).unwrap()
+        };
+        let (packs, chaos) = ("Area contains 8 additional packs of Vaal Monsters", "Monsters deal 39% of Damage as Extra Chaos");
+        let own = BTreeMap::from([("Area contains # additional packs of Vaal Monsters".to_owned(), Rating::Good)]);
+        let both = danger(&read(&[packs, "Monsters have 30% increased Stun Buildup", chaos]), &own).unwrap();
+        assert_eq!(both.threats.iter().map(|t| t.rating).collect::<Vec<_>>(), [Rating::Avoid, Rating::Good, Rating::Fine]);
+        assert_eq!(both.rating, Rating::Avoid);
+        // Good is no rating of a whole waystone
+        assert_eq!(danger(&read(&[packs]), &own).unwrap().rating, Rating::Fine);
     }
 }

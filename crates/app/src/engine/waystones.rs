@@ -79,7 +79,7 @@ impl Engine {
 
     pub(super) fn show_map(&self, is_new: bool) {
         let Some((map, cursor)) = &self.map else { return };
-        let Some(danger) = danger(map, &self.config.map_ratings) else { return };
+        let Some(danger) = danger(map, self.config.ratings()) else { return };
         let props = map.map_props.iter().map(|p| p.line.clone()).collect();
         (self.emit)(Event::Map(Box::new(MapView { name: map.name.clone(), tier: map.map_tier, props, unknown: map.unknown.clone(), danger, cursor: *cursor, is_new })));
     }
@@ -92,7 +92,7 @@ impl Engine {
         let area = area.unwrap_or(around);
         let before = self.waystones.len();
         self.waystones.retain(|m| !holds(&m.area, (x, y)) && !overlaps(&m.area, &area));
-        let is_waystone = danger(&item, &self.config.map_ratings).is_some();
+        let is_waystone = danger(&item, self.config.ratings()).is_some();
         if is_waystone {
             self.waystones.push(Waystone { item, area, aspect, in_stash });
         }
@@ -103,7 +103,7 @@ impl Engine {
 
     /// Shows the marks with the ratings of now.
     pub(super) fn show_waystones(&self) {
-        let mark = |m: &Waystone| Some(DangerMark { area: m.area, aspect: m.aspect, rating: danger(&m.item, &self.config.map_ratings)?.rating });
+        let mark = |m: &Waystone| Some(DangerMark { area: m.area, aspect: m.aspect, rating: danger(&m.item, self.config.ratings())?.rating });
         (self.emit)(Event::Waystones { marks: self.waystones.iter().filter_map(mark).collect() });
     }
 

@@ -2,7 +2,7 @@
 //! Their file is only read.
 
 use crate::config::{Config, SearchText, TextKind};
-use crate::danger::{self, Rating};
+use crate::danger::Rating;
 use crate::data::{by_language, english, languages};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,7 +34,9 @@ pub struct Imported {
     pub toggle_key: Option<String>,
     pub stopwatch_key: Option<String>,
     pub stopwatch_reset_key: Option<String>,
-    pub ratings: Vec<(String, Rating)>,
+    /// Those of each of the three profiles.
+    pub ratings: [Vec<(String, Rating)>; 3],
+    pub profile: usize,
     pub texts: Vec<SearchText>,
     pub notes: Vec<String>,
 }
@@ -69,13 +71,15 @@ fn rating(decision: &str, profile: usize) -> Option<Rating> {
     match decision {
         "danger" => return Some(Rating::Avoid),
         "warning" => return Some(Rating::Careful),
-        "desirable" | "seen" => return Some(Rating::Fine),
+        "desirable" => return Some(Rating::Good),
+        "seen" => return Some(Rating::Fine),
         _ => {}
     }
     match decision.chars().nth(profile)? {
         'd' => Some(Rating::Avoid),
         'w' => Some(Rating::Careful),
-        'g' | 's' => Some(Rating::Fine),
+        'g' => Some(Rating::Good),
+        's' => Some(Rating::Fine),
         _ => None,
     }
 }
@@ -93,14 +97,21 @@ pub fn read(contents: &str) -> Option<Imported> {
 
     let maps = of("item-check").next().map_or(&Value::Null, |w| &w["maps"]);
     let profile = maps["profile"].as_u64().unwrap_or(1).clamp(1, 3) as usize - 1;
+    let is_known = |refs: &String| by_language("en").stat_by_ref(refs, None).is_some();
     let marks = maps["selectedStats"].as_array().into_iter().flatten();
-    let rated = marks.filter_map(|mark| Some((ref_of(mark), rating(mark["decision"].as_str()?, profile)?)));
-    let mut ratings: Vec<(String, Rating)> = Vec::new();
-    for (refs, rating) in rated.flat_map(|(refs, rating)| refs.into_iter().map(move |r| (r, rating))) {
-        if danger::known().any(|name| name == refs) && !ratings.iter().any(|(name, _)| *name == refs) {
-            ratings.push((refs, rating));
+    let marks: Vec<_> = marks.filter_map(|mark| Some((ref_of(mark), mark["decision"].as_str()?))).collect();
+    let ratings = [0, 1, 2].map(|number| {
+        let mut own: Vec<(String, Rating)> = Vec::new();
+        for (refs, decision) in &marks {
+            let Some(rating) = rating(decision, number) else { continue };
+            for refs in refs.iter().filter(|refs| is_known(refs)) {
+                if !own.iter().any(|(name, _)| name == refs) {
+                    own.push((refs.clone(), rating));
+                }
+            }
         }
-    }
+        own
+    });
 
     let entries = of("stash-search").filter_map(|w| w["entries"].as_array()).flatten();
     let texts = entries.filter_map(|entry| {
@@ -123,6 +134,7 @@ pub fn read(contents: &str) -> Option<Imported> {
         stopwatch_key: key(&watch["toggleKey"]),
         stopwatch_reset_key: key(&watch["resetKey"]),
         ratings,
+        profile,
         texts: texts.chain(commands).collect(),
         notes: of("notepad").filter_map(|w| text(&w["notepadBody"])).collect(),
     })
@@ -149,8 +161,13 @@ pub fn merge(found: &Imported, config: &mut Config, is_key: impl Fn(&str) -> boo
     set("stopwatch", of(&found.stopwatch_key), &mut config.hud.stopwatch_key);
     set("stopwatch", of(&found.stopwatch_reset_key), &mut config.hud.reset_key);
     let mut ratings = 0;
-    for (name, rating) in &found.ratings {
-        ratings += usize::from(config.map_ratings.insert(name.clone(), *rating) != Some(*rating));
+    for (own, found) in config.all_ratings().into_iter().zip(&found.ratings) {
+        for (name, rating) in found {
+            ratings += usize::from(own.insert(name.clone(), *rating) != Some(*rating));
+        }
+    }
+    if ratings > 0 {
+        config.map_profile = found.profile;
     }
     let mut texts = 0;
     for new in &found.texts {
@@ -220,13 +237,15 @@ mod tests {
         assert_eq!((config.price_check_key.as_str(), config.stash.account.as_str()), ("Ctrl+F", "Tester#1234"));
         // A hotkey Devisio cannot use leaves the old one
         assert_eq!((config.toggle_key.as_str(), config.hud.stopwatch_key.as_str()), ("Shift+F2", "Ctrl+F7"));
-        let ratings: Vec<_> = config.map_ratings.iter().map(|(name, rating)| (name.as_str(), *rating)).collect();
-        assert_eq!(ratings, [("#% maximum Player Resistances", Rating::Avoid), ("Monsters fire # additional Projectiles", Rating::Fine)]);
+        let ratings: Vec<_> = config.ratings().iter().map(|(name, rating)| (name.as_str(), *rating)).collect();
+        assert_eq!(ratings, [("#% maximum Player Resistances", Rating::Avoid), ("Monsters fire # additional Projectiles", Rating::Good)]);
+        let first: Vec<_> = config.map_ratings.values().copied().collect();
+        assert_eq!((first, config.map_ratings_3.len()), (vec![Rating::Careful, Rating::Avoid], 0));
         assert_eq!(config.texts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["\"Waystone Tier\"", "Currency", "/hideout", "/exit", "@last wait"]);
         // One key does one thing
         let keys: Vec<_> = config.texts[2..].iter().map(|t| (t.kind, t.key.as_str())).collect();
         assert_eq!(keys, [(TextKind::Chat, "F5"), (TextKind::Chat, ""), (TextKind::Draft, "")]);
-        assert!(report.contains(&("texts", 5)) && report.contains(&("ratings", 2)), "{report:?}");
+        assert!(report.contains(&("texts", 5)) && report.contains(&("ratings", 4)), "{report:?}");
         // Once more changes nothing
         assert!(merge(&found, &mut config, |key| !key.contains("Home")).is_empty());
     }
