@@ -63,13 +63,19 @@ fn game_runs() -> bool {
 
 /// Waits as long as the site asks for, and while the user plays. Ends the program at a block.
 fn patient<T>(mut ask: impl FnMut() -> Result<T, TradeError>) -> Option<T> {
+    let mut tries = 0;
     loop {
         while game_runs() {
             std::thread::sleep(Duration::from_secs(30));
         }
         CUT_SHORT.store(false, Ordering::Relaxed);
         match ask() {
-            Ok(_) if CUT_SHORT.load(Ordering::Relaxed) => std::thread::sleep(Duration::from_secs(60)),
+            Ok(_) if CUT_SHORT.load(Ordering::Relaxed) && tries < 10 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_secs(60));
+            }
+            // Something other than the limit is wrong, so the answer stays incomplete
+            Ok(_) if CUT_SHORT.load(Ordering::Relaxed) => return None,
             Ok(answer) => return Some(answer),
             Err(TradeError::Limited(seconds)) if seconds > BLOCK => {
                 eprintln!("blocked for {seconds} s, so it ends here");
@@ -98,30 +104,45 @@ fn exchange() -> Exchange {
     serde_json::from_str(&std::fs::read_to_string(path).expect("a readable file")).expect("the cache of the exchange")
 }
 
+/// The lists of the trade site that the program keeps, since it knows newer modifiers only from them.
+fn lists() -> TradeLists {
+    let file = std::env::var("LISTS").ok().and_then(|path| std::fs::read_to_string(path).ok());
+    file.map_or_else(TradeLists::default, |text| serde_json::from_str(&text).expect("the lists"))
+}
+
 fn client(league: &str) -> TradeClient {
     let client = TradeClient::of_user().background();
     client.set_traded(league, exchange().rates());
     client
 }
 
-fn watch(file: &str, only: &str) {
+/// With modifiers of the trade site, separated by commas, only rare items of the category that have one of them.
+fn watch(file: &str, only: &str, with: Option<(&str, &str)>) {
     let league = std::env::var("LEAGUE").expect("LEAGUE");
     let client = client(&league);
-    for (category, rarity, least) in SEARCHES.iter().filter(|(_, rarity, _)| only.is_empty() || *rarity == only) {
+    let wanted = with.map(|(category, _)| (category, "rare", 40));
+    let usual = SEARCHES.iter().copied().filter(|(_, rarity, _)| only.is_empty() || *rarity == only);
+    let searches: Vec<_> = if wanted.is_some() { wanted.into_iter().collect() } else { usual.collect() };
+    let stats = with.map_or_else(
+        || json!([{ "type": "and", "filters": [] }]),
+        |(_, ids)| json!([{ "type": "count", "value": { "min": 1 }, "filters": ids.split(',').map(|id| json!({ "id": id })).collect::<Vec<_>>() }]),
+    );
+    let (count, listed) = if with.is_some() { (40, "1day") } else { (20, "1hour") };
+    for (category, rarity, least) in searches {
         let query = json!({
             "query": {
                 "status": { "option": "securable" },
-                "stats": [{ "type": "and", "filters": [] }],
+                "stats": stats,
                 "filters": {
                     "type_filters": { "filters": { "category": { "option": category }, "rarity": { "option": rarity } } },
                     // Without the age the site answers with offers that no one wanted for two days
-                    "trade_filters": { "filters": { "price": { "min": least }, "indexed": { "option": "1hour" } } },
+                    "trade_filters": { "filters": { "price": { "min": least }, "indexed": { "option": listed } } },
                 },
             },
             "sort": { "indexed": "desc" },
         });
         let Some((search, ids, total)) = patient(|| client.account_search(&league, &query)) else { continue };
-        for part in ids[..ids.len().min(20)].chunks(10) {
+        for part in ids[..ids.len().min(count)].chunks(10) {
             let Some(listings) = patient(|| client.account_fetch(&search, part)) else { continue };
             write(file, &json!({ "kind": format!("{rarity} {category}"), "time": now(), "search": search, "ids": part, "listings": listings }));
         }
@@ -137,6 +158,17 @@ fn texts(file: &str) {
                 println!("{}", json!({ "id": was["id"], "text": text }));
             }
         }
+    }
+}
+
+/// Which modifiers are searched for each text of a file that `texts` wrote. Needs no network.
+fn chosen(file: &str) {
+    let lists = lists();
+    for line in lines(file) {
+        let item = parse(line["text"].as_str().unwrap_or_default(), &lists);
+        let filters: Vec<_> = item.iter().flat_map(|i| stat_filters(i, 10.0, true)).filter(|f| !f.hidden).collect();
+        let part = |on: bool| filters.iter().filter(|f| f.enabled == on).map(|f| format!("{} {:?} {}", f.tag, f.tier, f.refs)).collect::<Vec<_>>();
+        println!("{}", json!({ "id": line["id"], "chosen": part(true), "others": part(false) }));
     }
 }
 
@@ -182,17 +214,22 @@ fn price(file: &str, minutes: u64, count: usize, others: &[String]) {
         order.push((gone[..i].iter().filter(|g| g["kind"] == item["kind"]).count(), i));
     }
     order.sort_unstable();
+    // A run that was cut short goes on with the same file
+    let known: Vec<&Value> = lines.iter().filter(|l| l["sold"].is_number()).map(|l| &l["id"]).collect();
+    order.retain(|(_, i)| !known.contains(&&gone[*i]["was"]["id"]));
     let mut done = 0;
     for (_, i) in order {
         if done == count {
             break;
         }
+        // They count for an hour, and a run takes longer
+        client.set_traded(&league, exchange().rates());
         let (kind, was) = (&gone[i]["kind"], &gone[i]["was"]);
         let asked = &was["listing"]["price"];
         let (Some(amount), Some(currency)) = (asked["amount"].as_f64(), asked["currency"].as_str()) else { continue };
         let Some(rate) = client.rate(&league, currency) else { continue };
         let Some(text) = item_text(&was["item"]) else { continue };
-        let item = match parse(&text, &TradeLists::default()) {
+        let item = match parse(&text, &lists()) {
             Ok(item) => item,
             Err(e) => {
                 write(file, &json!({ "unread": e.to_string(), "text": text }));
@@ -253,13 +290,15 @@ fn main() {
     log::set_max_level(log::LevelFilter::Warn);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["watch", file] => watch(file, ""),
-        ["watch", file, only] => watch(file, only),
+        ["watch", file] => watch(file, "", None),
+        ["watch", file, only] => watch(file, only, None),
+        ["watch", file, category, ids] => watch(file, "rare", Some((category, ids))),
         ["price", file, minutes, count] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number"), &[]),
         ["price", file, minutes, count, ..] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number"), &args[4..]),
         ["texts", file] => texts(file),
+        ["chosen", file] => chosen(file),
         ["goods"] => goods(),
         ["prices"] => prices(),
-        _ => eprintln!("sold watch FILE [rare|unique] | sold texts FILE | sold price FILE MINUTES COUNT [SEARCHES...] | sold goods | sold prices"),
+        _ => eprintln!("sold watch FILE [rare|unique] | sold watch FILE CATEGORY MODIFIERS | sold texts FILE | sold chosen FILE | sold price FILE MINUTES COUNT [SEARCHES...] | sold goods | sold prices"),
     }
 }
