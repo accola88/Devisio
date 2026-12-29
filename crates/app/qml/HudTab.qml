@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-/// What the display over the game shows, and the stopwatch.
+/// The experience in each area, and what the line over the game shows of it.
 ColumnLayout {
     id: tab
     required property var host
@@ -13,24 +13,6 @@ ColumnLayout {
     function change(field: string, value: var) {
         host.changed("hud", Object.assign({}, hud, { [field]: value }));
     }
-
-    component KeyRow: SettingRow {
-        id: keyRow
-        property string field
-        HotkeyInput { value: tab.hud[keyRow.field]; onEdited: value => tab.change(keyRow.field, value) }
-        ActionButton { quiet: true; visible: tab.hud[keyRow.field] !== ""; text: "✕"; Accessible.name: Texts.t("remove"); onClicked: tab.change(keyRow.field, "") }
-    }
-
-    Caption { text: Texts.t("stopwatch"); font.family: Theme.title; size: 16; color: Theme.bright }
-    RowLayout {
-        spacing: 10 * tab.u
-        Caption { Layout.fillWidth: true; text: Texts.clock(tab.host.stopwatch.seconds); size: 32; font.bold: true; color: tab.host.stopwatch.running ? Theme.bright : Theme.text }
-        ActionButton { text: Texts.t(tab.host.stopwatch.running ? "pause" : "start"); onClicked: tab.host.stopwatch.toggle() }
-        ActionButton { text: Texts.t("reset"); enabled: tab.host.stopwatch.running || tab.host.stopwatch.seconds > 0; onClicked: tab.host.stopwatch.reset() }
-    }
-    KeyRow { text: Texts.t("s_stopwatch_key"); field: "stopwatch_key" }
-    KeyRow { text: Texts.t("s_reset_key"); field: "reset_key" }
-    Rule { Layout.fillWidth: true }
 
     Caption { text: Texts.t("level_help"); font.family: Theme.title; size: 16; color: Theme.bright }
     ColumnLayout {
@@ -84,7 +66,6 @@ ColumnLayout {
 
     Caption { text: Texts.t("over_the_game"); font.family: Theme.title; size: 16; color: Theme.bright }
     Tick { text: Texts.t("hud_shows_experience"); checked: tab.hud.experience; onToggled: tab.change("experience", checked) }
-    Tick { text: Texts.t("hud_shows_stopwatch"); checked: tab.hud.stopwatch; onToggled: tab.change("stopwatch", checked) }
     SettingRow {
         text: Texts.t("s_side")
         Choice {

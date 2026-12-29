@@ -5,6 +5,7 @@ mod fortune;
 pub mod gear;
 mod guides;
 mod pages;
+mod recent;
 mod spots;
 mod tags;
 mod things;
@@ -156,6 +157,7 @@ pub enum Request {
     Find { text: String },
     /// The price check for the text of an item that the user pasted.
     CheckText { text: String },
+    ForgetRecent,
     /// The price of the waystone whose dangers are shown.
     PriceMap,
     /// The price check for something the user does not have.
@@ -216,6 +218,8 @@ pub enum Event<'a> {
     /// What the filter adds to the price. Without a price there was too little to compare with.
     Value { index: usize, price: Option<Price>, is_sure: bool, with: Option<Price>, without: Option<Price> },
     Pictures { folder: String, files: Vec<String> },
+    /// What the user checked last, the newest first.
+    Recent { items: Vec<recent::Checked> },
     HotkeyProblem { hotkey: String, problem: &'static str },
     SaveFailed { detail: String },
     Command { command: String },
@@ -489,6 +493,7 @@ struct Engine {
     is_rough: bool,
     /// The fair price of the last search for the current item and its number of sellers.
     found: Option<(f64, usize)>,
+    recent: Vec<recent::Checked>,
     keys: Keys,
     /// Counts the searches, so that a slow answer never replaces a newer one.
     newest: Arc<AtomicU64>,
@@ -609,6 +614,7 @@ impl Engine {
             is_paid: false,
             is_rough: false,
             found: None,
+            recent: Vec::new(),
             keys,
             newest: Arc::default(),
             journal: Journal::new(Store::of_user()),
@@ -654,6 +660,7 @@ impl Engine {
         self.journal.choose_character(&self.config.hud.character);
         self.renew_gear();
         self.load_tags();
+        self.load_recent();
         self.approved = self.data.load("plugins.json");
         self.load_guide();
         self.follow_log();
@@ -919,6 +926,7 @@ impl Engine {
                 self.show_journal();
                 self.show_stash();
                 self.show_pictures();
+                self.show_recent();
                 self.show_gear();
                 self.show_guide();
                 self.show_plugins();
@@ -1075,6 +1083,7 @@ impl Engine {
                 }
             }
             Request::CheckText { text } => self.price_check(&text, None),
+            Request::ForgetRecent => self.forget_recent(),
             Request::CheckThing { subject } => self.check_thing(&subject),
             Request::Quote { subjects } => self.quote(subjects),
             Request::Rework { change } => self.rework(&change),
@@ -1719,6 +1728,7 @@ impl Engine {
         });
         self.items += 1;
         self.tell_item(&item);
+        self.note_checked(&item);
         self.original = Some(item.clone());
         self.current = Some((item, filters));
         (self.subject, self.found) = (None, None);
@@ -1733,6 +1743,7 @@ impl Engine {
         Options {
             sellers: self.config.sellers.clone(),
             any_base: search.any_base,
+            corrupted: search.corrupted.clone(),
             rarity: search.rarity.clone(),
             min_item_level: search.min_item_level,
             min_quality: search.min_quality,
@@ -1878,6 +1889,9 @@ impl Engine {
                 return (self.emit)(Event::SearchFailed { problem, detail });
             }
         };
+        if let (Some(fair), false) = (results.fair, results.limit.is_some()) {
+            self.note_price(fair, results.reliability == "low");
+        }
         self.found = results.fair.map(|fair| (fair.exalted, results.sellers)).or(self.found);
         self.tell_results(&results);
         if let (Some(fair), false) = (results.fair, self.is_paid) {
@@ -2071,8 +2085,8 @@ fn wanted_hotkeys(config: &Config) -> Vec<(Action, &String)> {
         (Action::Overview, &config.companion_key, true),
         (Action::Prices, &config.stash.key, uses_stash || ["ritual", "expedition", "wealth"].into_iter().any(is_on)),
         (Action::Picture, &config.pictures.key, is_on("pictures")),
-        (Action::Stopwatch, &config.hud.stopwatch_key, is_on("hud") || is_on("widgets")),
-        (Action::ResetStopwatch, &config.hud.reset_key, is_on("hud") || is_on("widgets")),
+        (Action::Stopwatch, &config.hud.stopwatch_key, is_on("widgets")),
+        (Action::ResetStopwatch, &config.hud.reset_key, is_on("widgets")),
         (Action::Texts, &config.texts_key, is_on("texts")),
         (Action::Widgets, &config.widgets_key, is_on("widgets")),
         (Action::MapCheck, &config.maps_key, is_on("maps")),
@@ -2223,7 +2237,7 @@ mod tests {
         let mut config = Config { widgets_key: "F8".into(), ..Config::default() };
         config.hud.stopwatch_key = "F9".into();
         let uses = |config: &Config, action| wanted_hotkeys(config).iter().any(|(a, _)| *a == action);
-        // The stopwatch is a widget as well
+        // The stopwatch is a widget
         assert!(uses(&config, Action::Widgets) && uses(&config, Action::Stopwatch));
         assert!(!uses(&config, Action::Texts) && !uses(&config, Action::ResetStopwatch));
         config.off.insert("widgets".into());

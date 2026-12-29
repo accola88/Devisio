@@ -1,11 +1,11 @@
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 
 const QML: &[&str] = &[
-    "Main", "PriceWindow", "SettingsWindow", "Frame", "Caption", "Rule", "Coin", "Money", "Outside", "Profiles", "ActionButton", "Tick", "NumberInput", "HotkeyInput",
+    "Main", "PriceWindow", "ItemCard", "PriceBox", "Offers", "Comparison", "SettingsWindow", "Frame", "Caption", "Rule", "Coin", "Money", "Outside", "Profiles", "ActionButton", "Tick", "NumberInput", "HotkeyInput",
     "Choice", "Dial", "SettingRow", "FilterRow", "ListingRow", "PriceTag",
     "Fold", "Trace", "TextLine", "CraftFold", "Rows", "Figure", "CompanionWindow", "MarketTab", "WatchTab", "SessionTab", "TimeBar", "WealthTab", "WealthChart", "ShareBar",
     "GearTab", "MapsTab", "AtlasView", "NotesTab", "StashLayer", "StashTab", "SalesTab", "YieldView", "PicturesTab", "PictureLayer",
-    "AnointRow", "FoundRow", "ThingRow", "ThingList", "ReworkFold", "SearchTab", "TextsTab", "TextsWindow", "Stopwatch", "HudLayer", "HudTab", "SpotMarks",
+    "AnointRow", "FoundRow", "RecentRow", "ThingRow", "ThingList", "ReworkFold", "SearchTab", "TextsTab", "TextsWindow", "Stopwatch", "HudLayer", "HudTab", "SpotMarks",
     "GuideTab", "StrategyView", "PluginsTab", "PluginRows", "NavEntry", "StartPage", "Hint", "WindowFrame", "WidgetLayer", "Widget", "WidgetsTab", "NoteEditor", "MapWindow",
     "Choose", "Moves", "BossView",
 ];

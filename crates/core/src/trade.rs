@@ -77,6 +77,8 @@ pub struct Search {
     pub sellers: Sellers,
     /// Search the category instead of the exact base type.
     pub any_base: bool,
+    /// Whether items may be corrupted: one of `CORRUPTED`, or empty as it fits the item.
+    pub corrupted: String,
     /// Only items of this rarity: one of `RARITIES`, or empty for those that fit the item.
     pub rarity: String,
     pub min_item_level: Option<u32>,
@@ -98,6 +100,7 @@ const HIGHEST_NEED: u32 = 82;
 
 /// The names of the trade site for how long ago something was listed.
 pub const LISTED: &[&str] = &["1day", "3days", "1week", "2weeks", "1month", "2months"];
+pub const CORRUPTED: &[&str] = &["any", "no", "yes"];
 /// The last one stands for all three before it.
 pub const RARITIES: &[&str] = &["normal", "magic", "rare", "nonunique"];
 pub const PAID_WITH: &[&str] = &["exalted", "chaos", "divine", "exalted_divine"];
@@ -114,6 +117,7 @@ impl Search {
             sellers: Sellers::Instant,
             // A charm, a tablet and a white item are worth what their base does
             any_base: is_equipment && has_category && !item.in_category(&["Charm", "TowerAugment"]) && item.rarity != Some(Rarity::Normal) && !is_open,
+            corrupted: usual_corruption(item).into(),
             rarity: String::new(),
             min_item_level: item.item_level.filter(|l| (item.rarity == Some(Rarity::Normal) || is_open) && *l >= 75).map(|l| if is_open { l.min(HIGHEST_NEED) } else { l }),
             min_quality: item.quality.filter(|q| if is_gem { *q >= 16 } else if item.has_category("Charm") { *q >= 10 } else { *q > 20 && item.rarity != Some(Rarity::Rare) }),
@@ -128,6 +132,12 @@ impl Search {
             paid_with: String::new(),
         }
     }
+}
+
+/// A buyer of a corrupted item also takes one that is not, but not the other way round.
+fn usual_corruption(item: &Item) -> &'static str {
+    let is_gear = item.rarity.is_some() || item.in_category(GEM);
+    if is_gear && !item.unmodifiable && !item.has_category("Map") && !item.corrupted { "no" } else { "any" }
 }
 
 fn set(filters: &mut Map<String, Value>, group: &str, name: &str, value: Value) {
@@ -261,12 +271,13 @@ pub fn query(item: &Item, search: &Search, stats: &[StatFilter]) -> Value {
             set(&mut filters, "misc_filters", "unidentified_tier", json!({ "min": tier }));
         }
     }
+    match Some(search.corrupted.as_str()).filter(|c| CORRUPTED.contains(c)).unwrap_or_else(|| usual_corruption(item)) {
+        "no" => set(&mut filters, "misc_filters", "corrupted", json!({ "option": "false" })),
+        "yes" => set(&mut filters, "misc_filters", "corrupted", json!({ "option": "true" })),
+        _ => {}
+    }
     let is_gear = item.rarity.is_some() || item.in_category(GEM);
     if is_gear && !item.unmodifiable && !item.has_category("Map") {
-        // A buyer of a corrupted item also takes one that is not, but not the other way round
-        if !item.corrupted {
-            set(&mut filters, "misc_filters", "corrupted", json!({ "option": "false" }));
-        }
         if !item.mirrored {
             set(&mut filters, "misc_filters", "mirrored", json!({ "option": "false" }));
         }
@@ -861,6 +872,18 @@ mod tests {
             query(&item, &search, &[])["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"].clone()
         };
         assert_eq!((asked(""), asked("rare"), asked("odd")), (json!("nonunique"), json!("rare"), json!("nonunique")));
+    }
+
+    #[test]
+    fn searches_corrupted_items_as_the_user_chose() {
+        let item = parse(RING, &TradeLists::default()).unwrap();
+        let asked = |corrupted: &str| {
+            let search = Search { corrupted: corrupted.into(), ..Search::for_item(&item) };
+            query(&item, &search, &[])["query"]["filters"]["misc_filters"]["filters"]["corrupted"]["option"].clone()
+        };
+        // An empty one comes from a search that was saved before there was a choice
+        assert_eq!((asked("no"), asked("yes"), asked("any"), asked("")), (json!("false"), json!("true"), Value::Null, json!("false")));
+        assert_eq!(Search::for_item(&item).corrupted, "no");
     }
 
     #[test]

@@ -150,6 +150,10 @@ one every 45 seconds. The search tab, the candidates for an unidentified unique 
 
 ## Looks
 
+`PriceWindow.qml` holds the search and its state. `ItemCard.qml`, `PriceBox.qml`, `Offers.qml` and `Comparison.qml` draw its parts and
+get the window as `win`. `engine/recent.rs` keeps the last 20 checked items in the cache, without goods, since opening a stack again
+would count it twice in the wealth.
+
 `Theme.qml` has the colours of all three looks by their role, and only `Frame.qml` and `WindowFrame.qml` draw anything different
 for one of them. `tools/draw-theme.py` draws the pictures of the epic look from noise and shapes, so none comes from the game.
 

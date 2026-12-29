@@ -300,6 +300,9 @@ Item {
                 window.asking = -1;
             }
             break;
+        case "recent":
+            companion.item.recent = event.items;
+            break;
         case "pictures":
             pictures = event;
             if (!event.files.includes(picture))
@@ -368,8 +371,12 @@ Item {
                     openCompanion("");
             } else if (event.command === "picture")
                 togglePicture();
-            else if (event.command === "stopwatch")
+            else if (event.command === "stopwatch") {
                 watch.toggle();
+                // Otherwise nothing would show that it runs
+                if (!placed.stopwatch.shown || placed.stopwatch.hidden)
+                    changeWidget("stopwatch", { shown: true, hidden: false });
+            }
             else if (event.command === "reset_stopwatch")
                 watch.reset();
             else if (event.command === "texts")
@@ -461,7 +468,6 @@ Item {
             settings: root.config.hud
             scaleFor: root.scaleFor
             gameArea: root.gameArea
-            stopwatch: watch
             place: companion.item?.journal?.session.place ?? null
             readonly property var guide: !root.config.off.includes("guide") && root.config.guide.over_game ? companion.item?.guide ?? null : null
             steps: guide?.is_here && !guide.arena ? guide.now.map(number => guide.steps[number]) : []
@@ -527,7 +533,6 @@ Item {
             picture: root.picture
             onShowPicture: name => root.showPicture(name)
             quotes: root.quotes
-            stopwatch: watch
             copied: root.copied
             onCopy: text => root.copyText(text)
             onRequest: request => root.send(request)

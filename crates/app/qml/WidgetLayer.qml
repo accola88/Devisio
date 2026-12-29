@@ -379,10 +379,11 @@ Window {
                                 sum += (itemAt(i)?.implicitWidth ?? 0) + 16 * win.u;
                             return Math.ceil(sum - 16 * win.u);
                         }
-                        model: win.offered
+                        // The session is one widget with two views, as on the page of the widgets
+                        model: win.offered.filter(name => name === "overview" ? win.placed.overview.shown : name !== "session" || win.placed.session.shown || !win.placed.overview.shown)
                         Tick {
                             required property string modelData
-                            text: win.titleOf(modelData)
+                            text: win.titleOf(modelData === "overview" ? "session" : modelData)
                             checked: win.placed[modelData].shown
                             onToggled: win.edited(modelData, { shown: checked, hidden: false })
                         }

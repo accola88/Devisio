@@ -114,14 +114,13 @@ impl Default for PictureConfig {
     }
 }
 
-/// The small display over the game with the experience and the stopwatch.
+/// The small display over the game with the experience, and the keys of the stopwatch.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HudConfig {
     /// `left`, `center` or `right`.
     pub side: String,
     pub experience: bool,
-    pub stopwatch: bool,
     /// Starts and stops the stopwatch. Empty for none, as is the next one.
     pub stopwatch_key: String,
     pub reset_key: String,
@@ -131,7 +130,7 @@ pub struct HudConfig {
 
 impl Default for HudConfig {
     fn default() -> Self {
-        Self { side: "center".into(), experience: true, stopwatch: true, stopwatch_key: String::new(), reset_key: String::new(), character: String::new() }
+        Self { side: "center".into(), experience: true, stopwatch_key: String::new(), reset_key: String::new(), character: String::new() }
     }
 }
 

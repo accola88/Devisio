@@ -33,7 +33,8 @@ Window {
     property var quotes: ({})
     /// What the last search by name found, as `{ text, things }`.
     property var found: null
-    required property var stopwatch
+    /// The items whose price was checked last.
+    property var recent: []
     /// The text that was copied last.
     property string copied
     /// Texts for the game that the user may want.
@@ -77,7 +78,7 @@ Window {
             session: [no(Texts.t("log_explained")), no(Texts.t("loot_hint")), no(Texts.t("stash_gain") + ": " + Texts.t("stash_gain_hint"))],
             maps: [[c.maps_key, Texts.t("maps_explained")], no(Texts.t("maps_yield") + ": " + Texts.t("yield_explained")), no(Texts.t("maps_strategies") + ": " + Texts.t("strategies_explained"))],
             guide: [[c.guide.key, Texts.t("k_guide")], no(Texts.t("h_guide")), no(Texts.t("h_arena")), no(win.guide?.about ?? "")],
-            hud: [[c.hud.stopwatch_key, Texts.t("k_stopwatch")], [c.hud.reset_key, Texts.t("k_reset")], no(Texts.t("level_explained"))],
+            hud: [no(Texts.t("level_explained"))],
             widgets: [[c.widgets_key, Texts.t("k_widgets")], no(Texts.t("widgets_explained")), no(Texts.t("widgets_how")), no(Texts.t("locked") + ": " + Texts.t("lock_hint"))],
             notes: [no(Texts.t("notes_hint")), no(Texts.t("pin") + ": " + Texts.t("pin_hint"))],
             pictures: [[c.pictures.key, Texts.t("k_picture")], no(Texts.t("pictures_explained"))],

@@ -34,11 +34,12 @@ The pictures show test data.
 - Shows what an item becomes with other runes, more quality or a catalyst, what that costs, and searches the price of the
   result before you spend anything.
 - Lists which uniques an unidentified one can be, and what comes from the same source as an item, with prices.
+- Searches as it suggests, for exactly your item, or only for its base, and opens the last 20 items you checked again.
 - Finds the price of anything by its name, without having the item. For anointments it shows the three liquids in their order.
 - Checks a waystone for dangers with its own key, by ratings you can change with a click. What you look for shows in green, and three
   profiles keep separate ratings. A green, yellow or red frame stays
   on each checked waystone in your inventory or stash until you move it.
-- Tells your share of the experience in each area and has a stopwatch, both on request as a small line over the game.
+- Tells your share of the experience in each area, on request as a small line over the game.
 - Adds up the resistances, attributes and life of all your gear, shows what is missing, and what would change with a new item.
   With a build from Path of Building it counts the passive tree too, and the search for upgrades keeps to your budget.
 - Leads through the campaign step by step, over the game if you like, with every permanent reward. A second guide has the way

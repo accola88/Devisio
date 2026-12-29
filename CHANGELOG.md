@@ -11,6 +11,11 @@
   one click. You can choose the rarity that Devisio searches.
 - A click on the estimated price shows it in other currencies. After a change of the search the old price turns pale, and one button
   brings back what Devisio suggested.
+- Three ways to search with one click: what sets the price, exactly this item, or only its base. You can also choose whether the
+  items may be corrupted.
+- The search page lists the last 20 items you checked. A click opens one again.
+- The stopwatch has one place now, as a widget with its keys. It no longer stands in the line with the experience, and starting it
+  with its key shows it. The session is one widget with a short and a full view.
 - Prices show the currency pictures of the game. Devisio loads the ten of them once from the server of the game and keeps them.
 - Less text, faster to read:
   - The guide to the endgame bosses shows one boss at a time, with the way, the fight and the loot apart. In the fight each attack

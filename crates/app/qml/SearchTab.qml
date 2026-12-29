@@ -48,9 +48,28 @@ ColumnLayout {
         Caption { visible: tab.hasGems; text: Texts.t("gem") + " " + Texts.t("min"); size: 14; color: Theme.dim }
         NumberInput { id: level; visible: tab.hasGems; least: 1; implicitHeight: 27 * tab.u; onEdited: number => value = number }
     }
+    RowLayout {
+        visible: search.text.trim() === "" && tab.host.recent.length > 0
+        Caption { Layout.fillWidth: true; text: Texts.t("recent"); font.family: Theme.title; size: 16; color: Theme.bright }
+        ActionButton { quiet: true; text: Texts.t("recent_forget"); onClicked: tab.host.request({ kind: "forget_recent" }) }
+    }
     Rows {
         Layout.fillWidth: true
         Layout.fillHeight: true
+        visible: search.text.trim() === ""
+        hint: Texts.t("recent_empty")
+        model: tab.host.recent
+        delegate: RecentRow {
+            required property var modelData
+            width: ListView.view.width - 8 * tab.u
+            item: modelData
+            onOpened: tab.host.request({ kind: "check_text", text: modelData.text })
+        }
+    }
+    Rows {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: search.text.trim() !== ""
         hint: search.text.trim() !== "" && !later.running ? Texts.t("no_such_thing") : ""
         model: tab.things
         delegate: FoundRow {
