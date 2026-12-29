@@ -51,6 +51,13 @@ Window {
         }
     }
 
+    /// Ends the writing when one of the keys is released. The game gets the keyboard back then, and a key that is still down
+    /// would reach it as a new press.
+    function finish(event: var, keys: var) {
+        if (!event.isAutoRepeat && keys.includes(event.key))
+            typing = false;
+    }
+
     property string monitor
     property rect area: Qt.rect(0, 0, 100, 100)
     readonly property var monitorInfo: Qt.application.screens.find(s => s.name === monitor) ?? null
@@ -181,7 +188,7 @@ Window {
                 readOnly: !Desktop.canType
                 onStored: text => { if (sheet.note.id) win.request({ kind: "note", id: sheet.note.id, text: text }); }
                 onTypingChanged: if (typing && !readOnly) win.typing = true
-                Keys.onEscapePressed: win.typing = false
+                Keys.onReleased: event => win.finish(event, [Qt.Key_Escape])
             }
         }
     }
@@ -297,8 +304,7 @@ Window {
                     readOnly: !Desktop.canType
                     placeholderText: Texts.t("search_things")
                     onActiveFocusChanged: if (activeFocus && !readOnly) win.typing = true
-                    onAccepted: win.typing = false
-                    Keys.onEscapePressed: win.typing = false
+                    Keys.onReleased: event => win.finish(event, [Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter])
                     onTextChanged: later.restart()
                     Timer { id: later; interval: 150; onTriggered: win.request({ kind: "find", text: line.text }) }
                 }

@@ -32,6 +32,11 @@ impl Engine {
         if item.is_goods() || item.raw_text.is_empty() || item.raw_text.trim() == SAMPLE.trim() || !self.is_on("search") {
             return;
         }
+        let league = self.league().unwrap_or_default();
+        // Until the search has a new one
+        let before = self.recent.iter().find(|checked| checked.text == item.raw_text && checked.league == league);
+        let (price, is_rough) = before.map_or((None, false), |checked| (checked.price, checked.is_rough));
+        self.notes_price = true;
         self.recent.retain(|checked| checked.text != item.raw_text);
         self.recent.truncate(KEPT - 1);
         let checked = Checked {
@@ -40,9 +45,9 @@ impl Engine {
             base: item.base_type.clone().unwrap_or_default(),
             rarity: item.rarity.map_or("", Rarity::as_str).into(),
             time: now(),
-            league: self.league().unwrap_or_default(),
-            price: None,
-            is_rough: false,
+            league,
+            price,
+            is_rough,
         };
         self.recent.insert(0, checked);
         self.keep_recent();
@@ -50,8 +55,11 @@ impl Engine {
 
     /// The price of the item in the window, from its first search. Later ones can be about other filters.
     pub(super) fn note_price(&mut self, price: Price, is_rough: bool) {
+        if !std::mem::take(&mut self.notes_price) {
+            return;
+        }
         let text = self.current.as_ref().map(|(item, _)| item.raw_text.as_str());
-        let Some(first) = self.recent.first_mut().filter(|first| Some(first.text.as_str()) == text && first.price.is_none()) else { return };
+        let Some(first) = self.recent.first_mut().filter(|first| Some(first.text.as_str()) == text) else { return };
         (first.price, first.is_rough) = (Some(price), is_rough);
         self.keep_recent();
     }
@@ -69,6 +77,9 @@ impl Engine {
     }
 
     pub(super) fn show_recent(&self) {
-        (self.emit)(Event::Recent { items: self.recent.clone() });
+        let league = self.league().unwrap_or_default();
+        // A price of another league says nothing here
+        let shown = |checked: &Checked| Checked { price: checked.price.filter(|_| checked.league == league), ..checked.clone() };
+        (self.emit)(Event::Recent { items: self.recent.iter().map(shown).collect() });
     }
 }

@@ -12,7 +12,7 @@ Rectangle {
     ColumnLayout {
         id: priced
         // What the user changed since then makes the price an old one
-        opacity: win.changed && !win.searching ? 0.4 : 1
+        opacity: win.changed || win.isOutdated ? 0.4 : 1
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 * win.u }
         spacing: 5 * win.u
         Caption {

@@ -98,6 +98,8 @@ pub struct ListingView {
 #[derive(Debug, Serialize)]
 pub struct FilterView {
     pub text: String,
+    /// What a value of the item itself is called, as a key of the texts.
+    pub name: Option<&'static str>,
     pub tag: &'static str,
     pub tier: Option<u32>,
     /// `prefix` or `suffix`.
@@ -160,10 +162,30 @@ pub fn read_sellers(text: &str) -> Sellers {
     }
 }
 
+/// The key of the name in the language of the user, since the texts of these filters are English.
+fn property_name(filter: &StatFilter) -> Option<&'static str> {
+    Some(match filter.refs.as_str().split(": #").next().filter(|_| filter.tag == "property")? {
+        "Armour" => "p_armour",
+        "Evasion Rating" => "p_evasion",
+        "Energy Shield" => "p_energy_shield",
+        "Runic Ward" => "p_ward",
+        "Block" => "p_block",
+        "Total DPS" => "p_dps",
+        "Physical DPS" => "p_physical",
+        "Elemental DPS" => "p_elemental",
+        "Attacks per Second" => "p_speed",
+        "Critical Hit Chance" => "p_crit",
+        "Reload Time" => "p_reload",
+        "Spirit" => "p_spirit",
+        _ => return None,
+    })
+}
+
 pub fn filter_view(filter: &StatFilter) -> FilterView {
     let range = filter.range.as_ref();
     FilterView {
         text: with_sign(&filter.refs, &filter.text, range.map_or(0.0, |r| r.signed)),
+        name: property_name(filter),
         tag: filter.tag,
         tier: filter.tier,
         place: match filter.generation {

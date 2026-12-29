@@ -76,7 +76,7 @@ pub struct Game {
     /// The X server tells about each key and button that goes down, whichever window gets it.
     tells_presses: bool,
     /// The size of the game window for which gamescope gave no usable raw picture.
-    refused_raw: Option<(u16, u16)>,
+    refused_raw: Option<((u16, u16), u8)>,
 }
 
 /// Places in the X modifier map.
@@ -308,7 +308,8 @@ impl Game {
                     }
                     Event::XinputRawKeyPress(key) => {
                         is_key_down = true;
-                        if self.watching == Watch::All && self.is_for_game(key.detail)? {
+                        // KWin also passes on what the user types in a window of Wayland, such as a number field of Devisio
+                        if self.watching == Watch::All && self.is_for_game(key.detail)? && self.is_game_focused()? {
                             let is_arrow = [0xff51, 0xff53].iter().any(|s| self.keys.code(*s).map(u32::from) == Some(key.detail));
                             on_event(GameEvent::Touched(if is_arrow { Touch::Arrow } else { Touch::Key }));
                         }

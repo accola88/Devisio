@@ -97,7 +97,10 @@ fn parse_with(data: &GameData, lists: &TradeLists, text: &str) -> Result<Item, P
     }
     // Without the headers no modifier can be read, and a search without them finds any item of the kind
     let has_modifiers = matches!(item.rarity, Some(Rarity::Magic | Rarity::Rare | Rarity::Unique)) && !item.unidentified;
-    if has_modifiers && !clean.lines().any(is_mod_header) {
+    // Megalomaniac has nothing but passives, which the game writes without a header
+    let is_varied = item.info.unique.as_ref().and_then(|u| u.fixed_stats.as_ref()).is_some_and(|fixed| fixed.is_empty());
+    let has_passives = is_varied && item.has_category("Jewel") && item.mods.iter().flat_map(|m| &m.stats).any(|s| s.stat.refs == "Allocates #");
+    if has_modifiers && !has_passives && !clean.lines().any(is_mod_header) {
         return Err(ParseError::NoDetails);
     }
     if item.rarity == Some(Rarity::Unique) {

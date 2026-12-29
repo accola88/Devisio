@@ -91,7 +91,7 @@ Window {
     /// What has a key only if the user wants one: the module, the setting and the name.
     readonly property var moreKeys: [["hud", "stopwatch_key", "k_stopwatch"], ["hud", "reset_key", "k_reset"], ["pictures", "key", "k_picture"], ["texts", "texts_key", "k_texts"], ["widgets", "widgets_key", "k_widgets"], ["maps", "maps_key", "k_map"], ["guide", "key", "k_guide"]]
         // The stopwatch is a widget
-        .filter(([module]) => [module, module === "hud" ? "widgets" : module].some(m => !config.off.includes(m)))
+        .filter(([module]) => !config.off.includes(module === "hud" ? "widgets" : module))
     /// Some modules have settings of their own.
     function keyOf(module: string, field: string): string {
         return field in config ? config[field] : config[module][field];

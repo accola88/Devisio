@@ -124,6 +124,8 @@ pub fn danger(item: &Item, own: &BTreeMap<String, Rating>) -> Option<Danger> {
         let (weight, rating) = match own.get(refs) {
             Some(Rating::Avoid) => (judged.max(50.0), Rating::Avoid),
             Some(Rating::Careful) => (judged.clamp(CAREFUL, AVOID), Rating::Careful),
+            // Wanted, but no less dangerous
+            Some(Rating::Good) => (judged, Rating::Good),
             Some(own) => (0.0, *own),
             None if judged >= AVOID => (judged, Rating::Avoid),
             None if judged >= CAREFUL => (judged, Rating::Careful),
@@ -201,6 +203,10 @@ mod tests {
         let both = danger(&read(&[packs, "Monsters have 30% increased Stun Buildup", chaos]), &own).unwrap();
         assert_eq!(both.threats.iter().map(|t| t.rating).collect::<Vec<_>>(), [Rating::Avoid, Rating::Good, Rating::Fine]);
         assert_eq!(both.rating, Rating::Avoid);
+        let more = "Rare Monsters have 1 additional Modifier";
+        let wanted = BTreeMap::from([("Rare Monsters have # additional Modifier".to_owned(), Rating::Good)]);
+        let score = |own: &BTreeMap<String, Rating>| danger(&read(&[more, chaos]), own).unwrap().score;
+        assert_eq!(score(&wanted), score(&BTreeMap::new()));
         // Good is no rating of a whole waystone
         assert_eq!(danger(&read(&[packs]), &own).unwrap().rating, Rating::Fine);
     }

@@ -66,6 +66,8 @@ Window {
     property var advice: null
     /// The user changed something since the last search.
     property bool changed: false
+    /// The search now is for something else than the price that still stands there.
+    property bool isOutdated: false
     /// The filters and options as Devisio chose them, to go back to, and whether the user left them.
     property string suggestion
     property bool isEdited: false
@@ -170,7 +172,20 @@ Window {
         Desktop.show(win, monitor, "left", 0, 0);
     }
 
+    /// The search found nothing out.
+    function showFailure(text: string) {
+        searching = false;
+        asking = -1;
+        problem = text;
+        // The old price is no answer to it
+        if (isOutdated)
+            results = null;
+        isOutdated = false;
+    }
+
     function showItem(event: var) {
+        typing = false;
+        isOutdated = false;
         filters = event.filters;
         options = event.options;
         insight = event.insight;
@@ -237,6 +252,7 @@ Window {
 
     function search() {
         request({ kind: "search", filters: edits(), options: options });
+        isOutdated = isOutdated || changed;
         changed = false;
         typing = false;
     }
@@ -251,6 +267,9 @@ Window {
     property string chosenMode: "suggested"
     readonly property string mode: isEdited ? "" : chosenMode
     function choose(kind: string) {
+        // First, so that a field in use shows its new number
+        typing = false;
+        changed = true;
         const [found, chosen] = JSON.parse(suggestion);
         // Whose offers to look at has nothing to do with the item
         const kept = { sellers: options.sellers, listed: options.listed, paid_with: options.paid_with };
@@ -306,15 +325,31 @@ Window {
             border { width: 1; color: overHandle.hovered ? Theme.bright : Theme.gold }
             Caption { anchors.centerIn: parent; text: win.showsLimits ? "«" : "»"; color: overHandle.hovered ? Theme.bright : Theme.gold; size: 17 }
             HoverHandler { id: overHandle; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: win.changedSetting("limit_fields", !win.config.limit_fields) }
+            TapHandler { onTapped: { win.typing = false; win.changedSetting("limit_fields", !win.config.limit_fields); } }
             Accessible.role: Accessible.Button
             Accessible.name: Texts.t("limit_fields")
             Hint { visible: overHandle.hovered; text: Texts.t("limit_fields") }
         }
         focus: true
-        Keys.onEscapePressed: win.hide()
-        Keys.onReturnPressed: win.search()
-        Keys.onEnterPressed: win.search()
+        // The game gets the keyboard back with the search. A key that is still down would reach it as a new press, which also
+        // looks like the player going on, so these keys work when they are released
+        property int held: 0
+        Keys.onPressed: event => {
+            if ([Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
+                held = event.key;
+                event.accepted = true;
+            }
+        }
+        Keys.onReleased: event => {
+            if (event.isAutoRepeat || event.key !== held)
+                return;
+            held = 0;
+            event.accepted = true;
+            if (event.key === Qt.Key_Escape)
+                win.hide();
+            else
+                win.search();
+        }
         // Every place without a button or a field moves it
         DragHandler {
             property point from

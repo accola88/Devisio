@@ -20,19 +20,21 @@ fn address(kind: &str) -> Option<&'static str> {
     Some(base.icon.as_str()).filter(|icon| icon.starts_with(SERVER))
 }
 
-fn load(kind: &str, place: &Path) -> Result<(), String> {
-    let url = address(kind).ok_or("no address")?;
-    let mut answer = get(url, PATIENCE).map_err(|e| e.to_string())?;
+/// Whether the network failed stands beside the message.
+fn load(kind: &str, place: &Path) -> Result<(), (String, bool)> {
+    let failed = |e: &dyn std::fmt::Display| (e.to_string(), false);
+    let url = address(kind).ok_or_else(|| failed(&"no address"))?;
+    let mut answer = get(url, PATIENCE).map_err(|e| (e.to_string(), true))?;
     if answer.status().as_u16() != 200 {
-        return Err(format!("status {}", answer.status()));
+        return Err(failed(&format!("status {}", answer.status())));
     }
-    let picture = answer.body_mut().with_config().limit(LARGEST).read_to_vec().map_err(|e| e.to_string())?;
+    let picture = answer.body_mut().with_config().limit(LARGEST).read_to_vec().map_err(|e| failed(&e))?;
     if !picture.starts_with(PNG) {
-        return Err("not a picture".into());
+        return Err(failed(&"not a picture"));
     }
     // Never a half one under the final name
     let part = place.with_extension("part");
-    std::fs::write(&part, picture).and_then(|()| std::fs::rename(&part, place)).map_err(|e| e.to_string())
+    std::fs::write(&part, picture).and_then(|()| std::fs::rename(&part, place)).map_err(|e| failed(&e))
 }
 
 /// The files with the pictures by the kind of currency, and whether all are there. Asks the server only for missing ones.
@@ -45,10 +47,13 @@ pub fn files(cache: &Path) -> (BTreeMap<&'static str, PathBuf>, bool) {
     for kind in KINDS {
         let place = folder.join(format!("{kind}.png"));
         if !place.is_file() {
-            if let Err(e) = load(kind, &place) {
-                // Without a network the others fail too
+            if let Err((e, is_offline)) = load(kind, &place) {
                 log::warn!("no picture of the currency {kind}: {e}");
-                break;
+                // Without a network the others fail too
+                if is_offline {
+                    break;
+                }
+                continue;
             }
         }
         found.insert(*kind, place);

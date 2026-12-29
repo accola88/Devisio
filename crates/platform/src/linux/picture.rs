@@ -12,6 +12,8 @@ const FILE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// How long gamescope may take to begin with a raw picture. One that does not know them never does.
 const RAW_TIMEOUT: Duration = Duration::from_secs(1);
+/// After so many failures in a row gamescope cannot do it.
+const MOST_TRIES: u8 = 2;
 /// A raw picture that did not grow for so long is complete.
 const RAW_QUIET: Duration = Duration::from_millis(100);
 
@@ -20,17 +22,19 @@ const RAW_QUIET: Duration = Duration::from_millis(100);
 ///
 /// A raw picture takes a fraction of the time that gamescope needs for a PNG. But it does not tell its own size and
 /// layout, so it only counts when it fits the window of the game exactly. Otherwise a PNG follows, and `refused` keeps
-/// the size of the window for which that is so.
-pub fn from_gamescope(size: (u16, u16), refused: &mut Option<(u16, u16)>) -> Option<Picture> {
+/// the size of the window for which that is so and how often in a row, since a busy game can also be too slow once.
+pub fn from_gamescope(size: (u16, u16), refused: &mut Option<((u16, u16), u8)>) -> Option<Picture> {
     let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
     let socket = newest_socket(&folder)?;
-    if *refused != Some(size) {
+    let times = refused.filter(|(of, _)| *of == size).map_or(0, |(_, times)| times);
+    if times < MOST_TRIES {
         let picture = ask(&folder, &socket, "nv12.bin", |file| read_raw_when_done(file, size));
         if picture.is_some() {
+            *refused = None;
             return picture;
         }
         log::info!("no raw picture from gamescope that fits {size:?}, so it makes a PNG");
-        *refused = Some(size);
+        *refused = Some((size, times + 1));
     }
     ask(&folder, &socket, "png", read_when_done)
 }

@@ -7,6 +7,8 @@ RowLayout {
     id: row
     required property var filter
     signal edited()
+    /// Counts the changes of the user, since those inside of `filter` go unnoticed.
+    property int revision: 0
     /// What the item costs with and without the modifier as `{ price, is_sure, with, without }`, or null when nobody asked yet.
     property var worth: null
     /// The button that asks for it can be shown.
@@ -14,15 +16,16 @@ RowLayout {
     property bool asking: false
     signal asked()
     /// With the value of the item in place of the `#`, unless there are several.
-    readonly property string shownText: filter.value !== null && filter.text.split("#").length === 2
-        ? filter.text.replace("#", Texts.number(Math.abs(filter.value))) : filter.text
+    readonly property string shownText: filter.value !== null && template.split("#").length === 2
+        ? template.replace("#", Texts.number(Math.abs(filter.value))) : template
+    readonly property string template: filter.name ? Texts.t(filter.name) + (["p_block", "p_crit"].includes(filter.name) ? ": #%" : ": #") : filter.text
     readonly property real u: Window.window?.u ?? 1
 
     spacing: 6 * u
     Tick {
         id: tick
-        checked: row.filter.enabled
-        onToggled: { row.filter.enabled = checked; row.edited(); }
+        checked: row.revision >= 0 && row.filter.enabled
+        onToggled: { row.filter.enabled = checked; row.revision++; row.edited(); }
     }
     // Whether it is a prefix or a suffix, the tier, and how good the roll is within it
     Item {
@@ -113,10 +116,10 @@ RowLayout {
             model: row.filter.has_range ? ["min", "max"] : []
             NumberInput {
                 required property string modelData
-                value: row.filter[modelData]
+                value: row.revision >= 0 ? row.filter[modelData] : null
                 color: tick.checked ? Theme.bright : Theme.dim
                 placeholderText: Texts.t(modelData)
-                onEdited: value => { row.filter[modelData] = value; row.filter.enabled = tick.checked = true; row.edited(); }
+                onEdited: value => { row.filter[modelData] = value; row.filter.enabled = true; row.revision++; row.edited(); }
             }
         }
     }

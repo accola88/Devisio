@@ -66,6 +66,8 @@ use std::time::{Duration, Instant};
 
 const LISTS_AGE: Duration = Duration::from_secs(24 * 3600);
 const TICK: Duration = Duration::from_secs(60);
+/// Between two tries to load what the server refuses.
+const LONGEST_PAUSE: Duration = Duration::from_secs(6 * 3600);
 /// So long after its last use Devisio still loads new prices.
 const INTEREST: Duration = Duration::from_secs(20 * 60);
 /// The leagues are asked for again after so many seconds.
@@ -469,6 +471,9 @@ struct Engine {
     config: Config,
     lists: TradeLists,
     has_icons: bool,
+    /// When to look for the missing pictures again, unless they are loading, and how long to wait after that.
+    icons_at: Option<Instant>,
+    icons_pause: Duration,
     leagues: Vec<String>,
     /// When the site told them, or 0.
     leagues_at: u64,
@@ -494,6 +499,8 @@ struct Engine {
     /// The fair price of the last search for the current item and its number of sellers.
     found: Option<(f64, usize)>,
     recent: Vec<recent::Checked>,
+    /// The next price is that of the item as it is.
+    notes_price: bool,
     keys: Keys,
     /// Counts the searches, so that a slow answer never replaces a newer one.
     newest: Arc<AtomicU64>,
@@ -600,6 +607,8 @@ impl Engine {
             config,
             lists: TradeLists::default(),
             has_icons: false,
+            icons_at: None,
+            icons_pause: TICK,
             leagues: Vec::new(),
             leagues_at: 0,
             client,
@@ -615,6 +624,7 @@ impl Engine {
             is_rough: false,
             found: None,
             recent: Vec::new(),
+            notes_price: false,
             keys,
             newest: Arc::default(),
             journal: Journal::new(Store::of_user()),
@@ -689,7 +699,8 @@ impl Engine {
                         if self.lists.is_empty() {
                             load_lists(self.client.clone(), self.messages.clone());
                         }
-                        if !self.has_icons {
+                        if !self.has_icons && self.icons_at.is_some_and(|at| at <= Instant::now()) {
+                            self.icons_at = None;
                             load_icons(self.messages.clone());
                         }
                     }
@@ -766,6 +777,8 @@ impl Engine {
             }
             Message::Icons(files, is_complete) => {
                 self.has_icons = is_complete;
+                self.icons_at = Some(Instant::now() + self.icons_pause);
+                self.icons_pause = (self.icons_pause * 2).min(LONGEST_PAUSE);
                 (self.emit)(Event::Icons { files });
             }
             Message::Leagues(leagues, at) => {
@@ -1064,6 +1077,16 @@ impl Engine {
                 config.plugins.clone_from(&self.config.plugins);
                 // What the user wrote since then would be lost
                 (config.texts, config.alarms) = (self.config.texts.clone(), self.config.alarms.clone());
+                // A profile from before the three sets of ratings has none
+                for (kept, own) in [
+                    (&mut config.map_ratings, &self.config.map_ratings),
+                    (&mut config.map_ratings_2, &self.config.map_ratings_2),
+                    (&mut config.map_ratings_3, &self.config.map_ratings_3),
+                ] {
+                    if kept.is_empty() {
+                        kept.clone_from(own);
+                    }
+                }
                 self.save(config.clone());
                 (self.emit)(Event::Config { config, first_start: false });
             }
@@ -1758,6 +1781,8 @@ impl Engine {
     fn search_again(&mut self, edits: &[FilterEdit], options: &Options) {
         let Some((_, filters)) = &mut self.current else { return };
         apply(filters, edits);
+        // The user can have changed what it looks for
+        self.notes_price = false;
         self.search(read_options(options));
     }
 

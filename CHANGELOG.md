@@ -47,6 +47,15 @@
 - It sleeps while nothing happens, instead of looking at the keyboard 30 times a second.
 - A warning in the settings when two things have the same hotkey.
 - The pages for pictures and gear fit into the window.
+- `Enter`, `Backspace` and `Escape` in a number field of the price window no longer count as keys in the game, which closed the
+  window. `Enter` searches again, and the game gets none of them.
+- A Megalomaniac gets a price, by its passives.
+- The totals of an item, such as Energy Shield and Armour, have the words of the game in all nine languages.
+- After a search that failed the window no longer shows the price of the search before, and the last checked items keep the price
+  that Devisio suggested.
+- What lies in the free cells of the currency tab counts once for your wealth, also after you checked its price there.
+- One currency picture that does not load no longer keeps the others away.
+- A long list of widgets scrolls. The keys of the stopwatch need the widgets switched on.
 
 ## 0.1.0 (2026-12-29)
 

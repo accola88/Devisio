@@ -532,6 +532,7 @@
   "p_speed": "Ataques por segundo",
   "p_crit": "Probabilidad de impacto crítico",
   "p_spirit": "Espíritu",
+  "p_reload": "Tiempo de recarga",
   "each": "%1 cada uno",
   "marks_nothing": "No se ve ningún alijo abierto, ni recompensas de Ritual o Expedición.",
   "marks_no_account": "No se ve ningún objeto comprobado. Para los precios de todos los objetos, introduce tu nombre de cuenta en el resumen, en «Alijo».",

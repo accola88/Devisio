@@ -45,7 +45,10 @@ TextField {
     function show() {
         text = value === null || value === undefined ? "" : String(Math.round(value * 100) / 100);
     }
-    onValueChanged: if (!activeFocus) show()
+    /// Another number came while the user was in the field.
+    property bool isBehind: false
+    onValueChanged: if (activeFocus) isBehind = true; else show()
+    onActiveFocusChanged: if (!activeFocus && isBehind) { isBehind = false; show(); }
     Component.onCompleted: show()
     onPressed: if (canType) Window.window.typing = true
     onTextEdited: {
@@ -61,9 +64,10 @@ TextField {
             wheel.accepted = (field.activeFocus || !field.canType) && wheel.angleDelta.y !== 0;
             if (!wheel.accepted)
                 return;
-            field.value = Math.max(field.least, (parseFloat(field.text.replace(",", ".")) || 0) + Math.sign(wheel.angleDelta.y));
-            field.show();
-            field.edited(field.value);
+            // Without setting `value`, which would no longer follow the item
+            const number = Math.max(field.least, (parseFloat(field.text.replace(",", ".")) || 0) + Math.sign(wheel.angleDelta.y));
+            field.text = String(Math.round(number * 100) / 100);
+            field.edited(number);
         }
     }
 }

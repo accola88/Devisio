@@ -260,13 +260,12 @@ Item {
             break;
         case "results":
             window.searching = false;
+            window.isOutdated = false;
             window.results = event;
             tagItem();
             break;
         case "search_failed":
-            window.searching = false;
-            window.asking = -1;
-            window.problem = Texts.t(event.problem, event.detail);
+            window.showFailure(Texts.t(event.problem, event.detail));
             break;
         case "hotkey_problem":
             settings.item.problem = Texts.t(event.problem, event.hotkey);
@@ -564,7 +563,8 @@ Item {
             onCleared: root.clearMarks()
             profiles: companion.item?.journal?.profiles ?? []
             onRequest: request => root.send(request)
-            onVisibleChanged: if (visible) { root.send({ kind: "companion" }); root.send({ kind: "find_settings" }); }
+            // What the overview has already stays as the user left it
+            onVisibleChanged: if (visible) { if (!companion.item.journal) root.send({ kind: "companion" }); root.send({ kind: "find_settings" }); }
         }
     }
 

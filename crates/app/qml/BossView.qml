@@ -10,7 +10,11 @@ RowLayout {
     readonly property var guide: host.guide
     readonly property var steps: guide?.steps ?? []
     /// The one in whose arena the player is, or that the user chose.
-    property string chosen: guide?.arena?.id ?? ""
+    readonly property string chosen: picked || arena
+    property string picked
+    readonly property string arena: guide?.arena?.id ?? ""
+    // A new fight comes first
+    onArenaChanged: if (arena) picked = ""
     readonly property var boss: steps.find(s => s.id === chosen) ?? steps[0]
     property string part: "moves"
     spacing: 14 * u
@@ -32,9 +36,9 @@ RowLayout {
             activeFocusOnTab: true
             Accessible.role: Accessible.PageTab
             Accessible.name: label.text
-            Keys.onSpacePressed: view.chosen = modelData.id
+            Keys.onSpacePressed: view.picked = modelData.id
             HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: view.chosen = entry.modelData.id }
+            TapHandler { onTapped: view.picked = entry.modelData.id }
             Rectangle { visible: entry.isCurrent; width: 2 * view.u; height: parent.height; color: Theme.bright }
             Caption {
                 id: label
