@@ -1,7 +1,8 @@
 //! Compares prices of Devisio with what items really sold for.
 //!
 //! `sold watch FILE [rare|unique]` writes the newest offers of rare and unique items. `sold price FILE MINUTES COUNT` looks after so many
-//! minutes which of them are gone, and prices up to COUNT of those from their text, the way a price check does.
+//! minutes which of them are gone, and prices up to COUNT of those from their text, the way a price check does. Files with
+//! searches of other programs, one `{"id", "body"}` a line, show what those find. `sold texts FILE` gives the texts for them.
 //! `sold goods` tells how close the price of goods comes to the trades of later hours, and `sold prices` lists the prices of now,
 //! both without the trade site. `LEAGUE` names the league and `EXCHANGE` the file with the trades of the exchange.
 //!
@@ -128,10 +129,37 @@ fn watch(file: &str, only: &str) {
     }
 }
 
-fn price(file: &str, minutes: u64, count: usize) {
+/// The texts of the watched offers, from which other programs can build their own searches.
+fn texts(file: &str) {
+    for line in lines(file) {
+        for was in line["listings"].as_array().into_iter().flatten() {
+            if let Some(text) = item_text(&was["item"]) {
+                println!("{}", json!({ "id": was["id"], "text": text }));
+            }
+        }
+    }
+}
+
+fn lines(file: &str) -> Vec<Value> {
+    std::fs::read_to_string(file).expect("a file").lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+}
+
+/// What the searches of other programs find for the same item: a name and a file with the search for each id.
+fn rivals(client: &TradeClient, league: &str, files: &[String], id: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    for file in files {
+        let Some(body) = lines(file).into_iter().find(|l| l["id"] == *id).map(|l| l["body"].clone()).filter(Value::is_object) else { continue };
+        let Some(found) = patient(|| client.search(league, &body, 20)) else { continue };
+        let asks: Vec<_> = found.listings.iter().map(|l| (l.exalted, l.age as u64, &l.seller, l.instant)).collect();
+        out.insert(file.clone(), json!({ "total": found.total, "asks": asks }));
+    }
+    Value::Object(out)
+}
+
+fn price(file: &str, minutes: u64, count: usize, others: &[String]) {
     let league = std::env::var("LEAGUE").expect("LEAGUE");
     let client = client(&league);
-    let lines: Vec<Value> = std::fs::read_to_string(file).expect("a file").lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let lines = lines(file);
     let mut gone: Vec<Value> = Vec::new();
     for line in lines.iter().filter(|l| l["ids"].is_array()) {
         let due = line["time"].as_u64().unwrap_or(0) + minutes * 60;
@@ -174,12 +202,13 @@ fn price(file: &str, minutes: u64, count: usize) {
         let filters = stat_filters(&item, 10.0, true);
         let search = Search::for_item(&item);
         let Some(found) = patient(|| find(&client, &league, &item, &search, &filters, true)) else { continue };
+        let rivals = rivals(&client, &league, others, &was["id"]);
         done += 1;
         let chosen: Vec<&str> = filters.iter().filter(|f| f.enabled).map(|f| f.text.as_str()).collect();
         let show = |p: &Option<devisio_core::pricing::Price>| p.map(|p| p.exalted);
         eprintln!("{done} {kind} {}: sold for {:.0}, quick {:?} fair {:?} high {:?} {}", item.info.ref_name, amount * rate, show(&found.quick), show(&found.fair), show(&found.high), found.reliability);
         write(file, &json!({
-            "kind": kind, "name": item.info.ref_name, "base": was["item"]["baseType"], "corrupted": item.corrupted, "sold": amount * rate,
+            "id": was["id"], "rivals": rivals, "kind": kind, "name": item.info.ref_name, "base": was["item"]["baseType"], "corrupted": item.corrupted, "sold": amount * rate,
             "quick": show(&found.quick), "fair": show(&found.fair), "high": show(&found.high), "reliability": found.reliability,
             "similar": found.similar, "total": found.total, "sellers": found.sellers, "left_out": found.left_out, "chosen": chosen,
             "asks": found.listings.iter().map(|l| (l.price.map(|p| p.exalted), l.age as u64, &l.seller)).collect::<Vec<_>>(), "text": text,
@@ -226,9 +255,11 @@ fn main() {
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["watch", file] => watch(file, ""),
         ["watch", file, only] => watch(file, only),
-        ["price", file, minutes, count] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number")),
+        ["price", file, minutes, count] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number"), &[]),
+        ["price", file, minutes, count, ..] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number"), &args[4..]),
+        ["texts", file] => texts(file),
         ["goods"] => goods(),
         ["prices"] => prices(),
-        _ => eprintln!("sold watch FILE [rare|unique] | sold price FILE MINUTES COUNT | sold goods | sold prices"),
+        _ => eprintln!("sold watch FILE [rare|unique] | sold texts FILE | sold price FILE MINUTES COUNT [SEARCHES...] | sold goods | sold prices"),
     }
 }
