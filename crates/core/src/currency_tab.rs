@@ -179,9 +179,10 @@ impl Sums {
             let mut row = [0u32; 3];
             for x in 0..width {
                 let at = (y * picture.width + x) * 3;
-                (0..3).for_each(|c| row[c] += u32::from(picture.rgb[at + c]));
+                // `mean` only needs differences, so the sums of a very large picture may wrap
+                (0..3).for_each(|c| row[c] = row[c].wrapping_add(u32::from(picture.rgb[at + c])));
                 let above = sums[y * (width + 1) + x + 1];
-                sums[(y + 1) * (width + 1) + x + 1] = [0, 1, 2].map(|c| above[c] + row[c]);
+                sums[(y + 1) * (width + 1) + x + 1] = [0, 1, 2].map(|c| above[c].wrapping_add(row[c]));
             }
         }
         Self { width, height, sums }
