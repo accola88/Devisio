@@ -4,7 +4,7 @@ use crate::advice::{choose, Advice};
 use crate::estimate::{estimate, estimate_goods, Estimate, Reliability};
 use crate::filters::{self, with_sign, StatFilter};
 use crate::history::{key, Trend};
-use crate::item::{Item, Rarity};
+use crate::item::{Generation, Item, Rarity};
 use crate::trade::{browser_url, query, Listing, Listings, Search, Sellers, TradeClient, TradeError};
 use serde::{Deserialize, Serialize};
 
@@ -94,6 +94,10 @@ pub struct FilterView {
     pub text: String,
     pub tag: &'static str,
     pub tier: Option<u32>,
+    /// `prefix` or `suffix`.
+    pub place: Option<&'static str>,
+    /// The roll within its tier, from 0 to 100.
+    pub roll: Option<f64>,
     pub enabled: bool,
     pub hidden: bool,
     pub not: bool,
@@ -154,6 +158,12 @@ pub fn filter_view(filter: &StatFilter) -> FilterView {
         text: with_sign(&filter.refs, &filter.text, range.map_or(0.0, |r| r.signed)),
         tag: filter.tag,
         tier: filter.tier,
+        place: match filter.generation {
+            Some(Generation::Prefix) => Some("prefix"),
+            Some(Generation::Suffix) => Some("suffix"),
+            _ => None,
+        },
+        roll: filter.quality.map(|q| (q * 100.0).round()),
         enabled: filter.enabled,
         hidden: filter.hidden,
         not: filter.not,

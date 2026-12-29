@@ -5,6 +5,8 @@
 - The whole currency tab counts for your wealth with one key: open it in your stash and press `F6`. Devisio reads what lies in
   each cell and how many, also in the free cells at the bottom, and tells what it could not read. A cell under a window of the
   game stays as it was. It works at every resolution; below 1080p more cells stay unread.
+- The price window shows the item like the game does, with the tier and the roll of each modifier, below it the estimated price in
+  several currencies, and the offers as a table. Crafting, changing sockets and quality, comparing and related items have tabs.
 - Less text, faster to read:
   - The guide to the endgame bosses shows one boss at a time, with the way, the fight and the loot apart. In the fight each attack
     stands beside what to do then, and in the arena only that lies over the game, whatever guide you chose.

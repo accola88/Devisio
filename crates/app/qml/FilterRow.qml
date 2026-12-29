@@ -18,24 +18,52 @@ RowLayout {
         ? filter.text.replace("#", Texts.number(Math.abs(filter.value))) : filter.text
     readonly property real u: Window.window?.u ?? 1
 
+    /// The field for the highest value, which few need.
+    property bool hasMax: false
+
     spacing: 6 * u
     Tick {
         id: tick
         checked: row.filter.enabled
         onToggled: { row.filter.enabled = checked; row.edited(); }
     }
-    ColumnLayout {
-        Layout.fillWidth: true
-        spacing: 0
-        Caption {
-            Layout.fillWidth: true
-            text: (row.filter.not ? "≠ " : "") + row.shownText
-            color: tick.checked ? Theme.stat : Theme.dim
-            size: 14.5
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            TapHandler { onTapped: { tick.toggle(); tick.toggled(); } }
+    // Whether it is a prefix or a suffix, the tier, and how good the roll is within it
+    Item {
+        implicitWidth: 60 * row.u
+        implicitHeight: place.implicitHeight
+        RowLayout {
+            id: place
+            spacing: 5 * row.u
+            Caption {
+                visible: row.filter.tier !== null
+                text: (row.filter.place ? Texts.t(row.filter.place)[0] : "T") + row.filter.tier
+                color: row.filter.tier === 1 ? Theme.bright : Theme.dim
+                font.bold: row.filter.tier === 1
+                size: 13.5
+            }
+            Caption {
+                visible: row.filter.roll !== null && row.filter.tag !== "property"
+                text: row.filter.roll + " %"
+                color: row.filter.roll >= 90 ? Theme.good : Theme.dim
+                size: 12
+            }
         }
+        HoverHandler { id: overPlace }
+        Hint {
+            visible: overPlace.hovered && text !== ""
+            text: [row.filter.place ? Texts.t(row.filter.place) : "", row.filter.tier !== null ? Texts.t("tier") + " " + row.filter.tier : "", row.filter.roll !== null && row.filter.tag !== "property" ? Texts.t("roll", row.filter.roll) : ""].filter(part => part).join("  ·  ")
+        }
+    }
+    Caption {
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignHCenter
+        text: (row.filter.not ? "≠ " : "") + row.shownText
+        color: !tick.checked ? Theme.dim : row.filter.tag === "property" ? Theme.text : row.filter.tag === "rune" ? Theme.rune : Theme.stat
+        size: 15
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: { tick.toggle(); tick.toggled(); } }
     }
     Caption {
         id: rune
@@ -47,12 +75,6 @@ RowLayout {
         size: 12.5
         HoverHandler { id: overRune }
         Hint { visible: overRune.hovered && !rune.isWhole; text: Texts.t("from_runes", Texts.number(row.filter.from_runes ?? 0)) }
-    }
-    Caption {
-        visible: row.filter.tier !== null
-        text: "T" + row.filter.tier
-        color: row.filter.tier === 1 ? Theme.bright : Theme.dim
-        size: 12.5
     }
     ActionButton {
         quiet: true
@@ -76,12 +98,14 @@ RowLayout {
     }
     NumberInput {
         visible: row.filter.has_range
+        implicitWidth: 50 * row.u
         value: row.filter.min
         placeholderText: Texts.t("min")
         onEdited: value => { row.filter.min = value; row.filter.enabled = tick.checked = true; row.edited(); }
     }
     NumberInput {
-        visible: row.filter.has_range
+        visible: row.filter.has_range && (row.hasMax || row.filter.max !== null)
+        implicitWidth: 50 * row.u
         value: row.filter.max
         placeholderText: Texts.t("max")
         onEdited: value => { row.filter.max = value; row.filter.enabled = tick.checked = true; row.edited(); }

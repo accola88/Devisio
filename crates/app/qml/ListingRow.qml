@@ -20,15 +20,27 @@ Rectangle {
         spacing: 1 * row.u
         RowLayout {
             spacing: 8 * row.u
-            Caption {
-                Layout.preferredWidth: 96 * row.u
-                text: Texts.number(row.listing.amount) + " " + Texts.currency(row.listing.currency)
-                color: Theme.bright
+            RowLayout {
+                Layout.preferredWidth: 80 * row.u
+                Layout.maximumWidth: 80 * row.u
+                spacing: 5 * row.u
+                Coin { kind: row.listing.currency }
+                Caption {
+                    Layout.fillWidth: true
+                    text: Texts.number(row.listing.amount) + " " + Texts.currency(row.listing.currency)
+                    color: Theme.bright
+                }
             }
             Caption {
-                Layout.preferredWidth: 68 * row.u
+                Layout.preferredWidth: 72 * row.u
                 text: row.listing.price && row.listing.currency !== "exalted" ? "≈ " + Texts.number(row.listing.price.exalted) + " ex" : ""
                 color: Theme.dim
+                size: 13
+            }
+            Caption {
+                Layout.preferredWidth: (row.listing.stock !== null ? 78 : 44) * row.u
+                text: row.listing.stock !== null ? Texts.t("stock", row.listing.stock) : row.listing.item_level !== null ? row.listing.item_level : ""
+                color: row.listing.corrupted ? Theme.bad : Theme.dim
                 size: 13
             }
             Caption {
@@ -36,11 +48,6 @@ Rectangle {
                 text: row.listing.seller
                 color: row.listing.mine ? Theme.gold : row.listing.online || row.listing.instant ? Theme.text : Theme.dim
                 size: 14
-            }
-            Caption {
-                text: row.listing.stock !== null ? Texts.t("stock", row.listing.stock) : row.listing.item_level !== null ? "iLvl " + row.listing.item_level : ""
-                color: row.listing.corrupted ? Theme.bad : Theme.dim
-                size: 13
             }
             Caption {
                 Layout.preferredWidth: 52 * row.u

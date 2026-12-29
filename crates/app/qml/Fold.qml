@@ -10,12 +10,15 @@ ColumnLayout {
     property string summary
     property color summaryColor: Theme.dim
     property bool open: false
+    /// Without the title and always open, where a tab already names it.
+    property bool bare: false
     default property alias content: inner.data
     readonly property real u: Window.window?.u ?? 1
 
     Layout.fillWidth: true
     spacing: 4 * u
     Item {
+        visible: !fold.bare
         Layout.fillWidth: true
         implicitHeight: head.implicitHeight + 4 * fold.u
         activeFocusOnTab: true
@@ -46,7 +49,7 @@ ColumnLayout {
     }
     ColumnLayout {
         id: inner
-        visible: fold.open
+        visible: fold.open || fold.bare
         Layout.fillWidth: true
         Layout.bottomMargin: 4 * fold.u
         spacing: 3 * fold.u

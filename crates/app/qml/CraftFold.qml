@@ -14,21 +14,6 @@ Fold {
     text: Texts.t("craft")
     summary: info ? Texts.t("open_affixes", [info.open_prefixes, info.open_suffixes]) : ""
 
-    Repeater {
-        model: craft.info?.affixes ?? []
-        RowLayout {
-            required property var modelData
-            spacing: 8 * craft.u
-            Caption { text: Texts.t(parent.modelData.prefix ? "prefix" : "suffix") + (parent.modelData.tier ? " T" + parent.modelData.tier : ""); color: Theme.gold; size: 13; Layout.preferredWidth: 66 * craft.u }
-            Caption { Layout.fillWidth: true; text: parent.modelData.text; color: Theme.stat; size: 14 }
-            Caption {
-                visible: parent.modelData.roll !== null
-                text: Texts.t("roll", parent.modelData.roll)
-                size: 13
-                color: parent.modelData.roll >= 75 ? Theme.good : Theme.dim
-            }
-        }
-    }
     RowLayout {
         Layout.topMargin: 4 * craft.u
         Caption { Layout.fillWidth: true; text: Texts.t("goal"); size: 14; color: Theme.dim }

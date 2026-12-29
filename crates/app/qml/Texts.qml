@@ -47,6 +47,15 @@ QtObject {
         return value ? number(coins(value)[0]) + " " + coins(value)[1] : "–";
     }
 
+    /// The same worth in the currencies that `price` does not use.
+    function otherwise(value: var): string {
+        if (!value || value.exalted <= 0)
+            return "";
+        const own = coins(value)[1];
+        const all = [["div", value.divine ?? 0], ["c", chaos > 1 ? value.exalted / chaos : 0], ["ex", value.exalted]];
+        return all.filter(([kind, worth]) => kind !== own && worth >= 1).map(([kind, worth]) => "= " + amount(worth) + " " + kind).join("   ");
+    }
+
     /// As short as possible, for a mark on a single cell.
     function brief(value: var): string {
         if (!value)

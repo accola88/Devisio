@@ -65,6 +65,22 @@ Window {
     /// The user changed something since the last search.
     property bool changed: false
     property bool showAll: false
+    /// What stands below the price: `offers`, `craft`, `rework`, `compare` or `related`.
+    property string tab: "offers"
+    readonly property var tabs: {
+        const craft = insight?.craft ?? null, all = [{ id: "offers", text: Texts.t("tab_offers"), note: results ? String(results.total >= 10000 ? "10 000+" : results.total) : "" }];
+        if (craft)
+            all.push({ id: "craft", text: Texts.t("craft"), note: craft.open_prefixes + craft.open_suffixes > 0 ? "+" + (craft.open_prefixes + craft.open_suffixes) : "" });
+        if (insight?.rework)
+            all.push({ id: "rework", text: Texts.t("tab_rework"), note: reworking.isChanged ? "●" : "" });
+        if (insight?.compare.length)
+            all.push({ id: "compare", text: Texts.t("tab_compare"), note: "" });
+        if (insight?.related)
+            all.push({ id: "related", text: Texts.t("tab_related"), note: "" });
+        return all;
+    }
+    /// By number, since a row would get a copy of the filter and change only that.
+    readonly property var shownFilters: filters.map((filter, i) => i).filter(i => showAll || (!filters[i].hidden && (filters[i].enabled || filters[i].tag !== "rune" || !insight?.fitted)))
     /// What single modifiers add to the price, by the number of the filter.
     property var values: ({})
     /// The number of the filter whose value is searched now, or -1.
@@ -160,6 +176,7 @@ Window {
         values = {};
         asking = -1;
         showAll = false;
+        tab = "offers";
         list.contentY = 0;
         open(event.cursor);
     }
@@ -271,94 +288,247 @@ Window {
             width: list.width - 10 * win.u
             spacing: 7 * win.u
 
+            // What the window is, and its buttons
             RowLayout {
                 spacing: 4 * win.u
-                ColumnLayout {
-                    spacing: 0
+                Caption {
+                    Layout.fillWidth: true
+                    text: "Devisio" + (win.item && win.config.league ? "  ·  " + win.config.league : "")
+                    size: 13
+                    color: Theme.dim
                     HoverHandler { cursorShape: Qt.SizeAllCursor }
-                    Caption {
-                        Layout.fillWidth: true
-                        text: win.item?.name ?? "Devisio"
-                        color: win.item ? Theme.rarity(win.item.rarity) : Theme.bright
-                        font.family: Theme.title
-                        size: 19
-                    }
-                    Caption {
-                        Layout.fillWidth: true
-                        visible: text !== "" && text !== win.item?.name
-                        text: win.item?.base ?? ""
-                        color: Theme.dim
-                        font.family: Theme.title
-                        size: 14
-                    }
                 }
                 ActionButton { quiet: true; text: "☰"; onClicked: win.openCompanion(); Accessible.name: Texts.t("companion") }
                 ActionButton { quiet: true; text: "⚙"; onClicked: win.openSettings(); Accessible.name: Texts.t("settings") }
                 ActionButton { quiet: true; text: "✕"; onClicked: win.hide(); Accessible.name: Texts.t("close") }
             }
-            Caption {
+            // The item as the game shows it
+            Rectangle {
+                visible: win.item !== null
                 Layout.fillWidth: true
-                visible: text !== ""
-                size: 14
-                color: Theme.dim
-                text: {
-                    const i = win.item;
-                    if (!i)
-                        return "";
-                    const parts = [["level", i.item_level], ["gem", i.gem_level], ["tier", i.map_tier], ["quality", i.quality], ["sockets", win.hasRuneSockets ? null : i.sockets]];
-                    const flags = ["corrupted", "mirrored", "unidentified"].filter(f => i[f]).map(f => Texts.t(f));
-                    return parts.filter(p => p[1]).map(p => Texts.t(p[0]) + " " + p[1]).concat(flags).join("  ·  ");
-                }
-            }
-            RowLayout {
-                visible: win.hasRuneSockets
-                spacing: 6 * win.u
-                Tick {
-                    id: countsSockets
-                    checked: (win.options.min_sockets ?? null) !== null
-                    onToggled: win.setOption("min_sockets", checked ? win.item.sockets : null)
-                }
-                Caption {
-                    readonly property int free: win.insight?.fitted?.free ?? 0
-                    Layout.fillWidth: true
-                    text: Texts.t("rune_sockets") + " " + (win.item?.sockets ?? 0) + (free > 0 ? "  ·  " + Texts.t("sockets_free", free) : "")
-                    color: countsSockets.checked ? Theme.rune : Theme.dim
-                    size: 14.5
-                    TapHandler { onTapped: { countsSockets.toggle(); countsSockets.toggled(); } }
-                }
-                NumberInput {
-                    least: 0
-                    readonly property var current: win.options.min_sockets ?? null
-                    placeholderText: Texts.t("min")
-                    onCurrentChanged: value = current
-                    Component.onCompleted: value = current
-                    onEdited: value => win.setOption("min_sockets", value === null ? null : Math.round(value))
-                }
-            }
-            Repeater {
-                readonly property var fitted: win.item ? win.insight?.fitted ?? null : null
-                model: fitted ? fitted.runes.concat(fitted.unnamed.map(effect => ({ name: "", effect: effect, count: 1, is_sure: true, price: null }))) : []
-                RowLayout {
-                    id: rune
-                    required property var modelData
-                    Layout.fillWidth: true
+                implicitHeight: card.implicitHeight + (win.item?.is_goods ? 2 : 10 * win.u)
+                color: Qt.alpha(Theme.sunken, 0.75)
+                border { width: 1; color: Theme.edge }
+                ColumnLayout {
+                    id: card
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
                     spacing: 6 * win.u
-                    Caption {
+                    Rectangle {
+                        id: banner
+                        readonly property color tone: Theme.rarity(win.item?.rarity ?? "")
                         Layout.fillWidth: true
-                        text: "◆ " + (rune.modelData.count > 1 ? rune.modelData.count + "× " : "") + (rune.modelData.name || Texts.t("rune") + ": " + rune.modelData.effect) + (rune.modelData.is_sure ? "" : " ?")
-                        color: Theme.rune
-                        size: 14
-                        HoverHandler { id: overRune }
-                        Hint {
-                            visible: overRune.hovered && rune.modelData.name !== ""
-                            text: rune.modelData.effect + (rune.modelData.is_sure ? "" : "\n" + Texts.t("runes_guess"))
+                        implicitHeight: names.implicitHeight + 12 * win.u
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Qt.alpha(banner.tone, 0.03) }
+                            GradientStop { position: 0.5; color: Qt.alpha(banner.tone, 0.2) }
+                            GradientStop { position: 1; color: Qt.alpha(banner.tone, 0.03) }
+                        }
+                        HoverHandler { cursorShape: Qt.SizeAllCursor }
+                        ColumnLayout {
+                            id: names
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 * win.u }
+                            spacing: 0
+                            Caption {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: win.item?.name ?? ""
+                                color: banner.tone
+                                font.family: Theme.title
+                                size: 20
+                            }
+                            Caption {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                visible: text !== "" && text !== win.item?.name
+                                text: win.item?.base ?? ""
+                                color: banner.tone
+                                font.family: Theme.title
+                                size: 15
+                            }
+                        }
+                        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Qt.alpha(banner.tone, 0.45) }
+                    }
+                    ColumnLayout {
+                        // Goods have a name and nothing else
+                        visible: !win.item?.is_goods || facts.text !== ""
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 9 * win.u
+                        Layout.rightMargin: 9 * win.u
+                        spacing: 5 * win.u
+                        Caption {
+                            id: facts
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            visible: text !== ""
+                            size: 14
+                            color: Theme.dim
+                            text: {
+                                const i = win.item;
+                                if (!i)
+                                    return "";
+                                const parts = [["level", i.item_level], ["gem", i.gem_level], ["tier", i.map_tier], ["quality", i.quality], ["sockets", win.hasRuneSockets ? null : i.sockets]];
+                                return parts.filter(p => p[1]).map(p => Texts.t(p[0]) + " " + p[1]).join("  ·  ");
+                            }
+                        }
+                        RowLayout {
+                            visible: win.hasRuneSockets
+                            spacing: 6 * win.u
+                            Tick {
+                                id: countsSockets
+                                checked: (win.options.min_sockets ?? null) !== null
+                                onToggled: win.setOption("min_sockets", checked ? win.item.sockets : null)
+                            }
+                            Caption {
+                                readonly property int free: win.insight?.fitted?.free ?? 0
+                                Layout.fillWidth: true
+                                text: Texts.t("rune_sockets") + " " + (win.item?.sockets ?? 0) + (free > 0 ? "  ·  " + Texts.t("sockets_free", free) : "")
+                                color: countsSockets.checked ? Theme.rune : Theme.dim
+                                size: 14.5
+                                TapHandler { onTapped: { countsSockets.toggle(); countsSockets.toggled(); } }
+                            }
+                            NumberInput {
+                                least: 0
+                                readonly property var current: win.options.min_sockets ?? null
+                                placeholderText: Texts.t("min")
+                                onCurrentChanged: value = current
+                                Component.onCompleted: value = current
+                                onEdited: value => win.setOption("min_sockets", value === null ? null : Math.round(value))
+                            }
+                        }
+                        Repeater {
+                            readonly property var fitted: win.item ? win.insight?.fitted ?? null : null
+                            model: fitted ? fitted.runes.concat(fitted.unnamed.map(effect => ({ name: "", effect: effect, count: 1, is_sure: true, price: null }))) : []
+                            RowLayout {
+                                id: rune
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 6 * win.u
+                                Caption {
+                                    Layout.fillWidth: true
+                                    text: "◆ " + (rune.modelData.count > 1 ? rune.modelData.count + "× " : "") + (rune.modelData.name || Texts.t("rune") + ": " + rune.modelData.effect) + (rune.modelData.is_sure ? "" : " ?")
+                                    color: Theme.rune
+                                    size: 14
+                                    HoverHandler { id: overRune }
+                                    Hint {
+                                        visible: overRune.hovered && rune.modelData.name !== ""
+                                        text: rune.modelData.effect + (rune.modelData.is_sure ? "" : "\n" + Texts.t("runes_guess"))
+                                    }
+                                }
+                                Caption { visible: rune.modelData.price !== null; text: Texts.price(rune.modelData.price); size: 13; color: Theme.dim }
+                            }
+                        }
+                        Rule { Layout.fillWidth: true; visible: win.shownFilters.length > 0 }
+                        Repeater {
+                            model: win.shownFilters
+                            delegate: ColumnLayout {
+                                id: line
+                                required property int modelData
+                                required property int index
+                                // The values of the base, what always belongs to it, and its modifiers stand apart
+                                function part(number: int): string {
+                                    const tag = win.filters[number]?.tag;
+                                    return tag === "property" ? "base" : ["implicit", "enchant", "rune", "skill"].includes(tag) ? "always" : "own";
+                                }
+                                readonly property var before: win.shownFilters[index - 1]
+                                Layout.fillWidth: true
+                                spacing: 4 * win.u
+                                Rule { Layout.fillWidth: true; opacity: 0.5; visible: line.index > 0 && line.before !== undefined && line.part(line.before) !== line.part(line.modelData) }
+                                FilterRow {
+                                    filter: win.filters[line.modelData]
+                                    hasMax: win.showAll
+                                    Layout.fillWidth: true
+                                    onEdited: win.changed = true
+                                    // Only next to a price the same filters gave, and not where a part of it is not worth a search
+                                    canAsk: (win.results?.fair?.exalted ?? 0) >= 5 && !win.results.similar && !win.changed && !win.searching && !win.config.off.includes("value")
+                                    asking: win.asking === line.modelData
+                                    worth: win.values[line.modelData] ?? null
+                                    onAsked: {
+                                        if (win.asking >= 0)
+                                            return;
+                                        win.asking = line.modelData;
+                                        win.problem = "";
+                                        win.request({ kind: "value_of", index: line.modelData, filters: win.edits(), options: win.options });
+                                    }
+                                }
+                            }
+                        }
+                        Caption {
+                            readonly property var info: win.insight?.craft ?? null
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            visible: !!info && info.open_prefixes + info.open_suffixes > 0
+                            text: info ? Texts.t("open_affixes", [info.open_prefixes, info.open_suffixes]) : ""
+                            color: Theme.dim
+                            size: 14
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            visible: (win.item?.unknown.length ?? 0) > 0
+                            text: Texts.t("unknown", win.item?.unknown.join(", ") ?? "")
+                            color: Theme.warn
+                            size: 13
+                            wrapMode: Text.Wrap
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            visible: text !== ""
+                            text: ["corrupted", "mirrored", "unidentified"].filter(f => win.item?.[f]).map(f => Texts.t(f)).join("  ·  ")
+                            color: Theme.bad
+                            size: 14.5
+                        }
+                        RowLayout {
+                            visible: win.item !== null && !win.item.is_goods
+                            readonly property int hiddenCount: win.filters.length - win.shownFilters.length
+                            Tick {
+                                visible: win.item?.can_any_base ?? false
+                                text: Texts.t("any_base")
+                                checked: win.options.any_base ?? false
+                                onToggled: win.setOption("any_base", checked)
+                            }
+                            ActionButton {
+                                quiet: true
+                                visible: win.showAll && (win.item?.can_any_base ?? false)
+                                text: Texts.t("base_only")
+                                hint: Texts.t("base_only_explained")
+                                onClicked: win.searchBase()
+                            }
+                            Item { Layout.fillWidth: true }
+                            ActionButton {
+                                quiet: true
+                                text: win.showAll ? Texts.t("less") : parent.hiddenCount > 0 ? Texts.t("more", parent.hiddenCount) : Texts.t("min") + " – " + Texts.t("max")
+                                onClicked: win.showAll = !win.showAll
+                            }
+                        }
+                        GridLayout {
+                            visible: win.item !== null && !win.item.is_goods
+                            columns: 4
+                            columnSpacing: 8 * win.u
+                            rowSpacing: 5 * win.u
+                            Repeater {
+                                model: [["level", "min_item_level", win.item?.item_level], ["quality", "min_quality", win.item?.quality],
+                                    ["gem", "min_gem_level", win.item?.gem_level], ["sockets", "min_sockets", win.hasRuneSockets ? null : win.item?.sockets]].filter(o => o[2] || (o[0] === "level" && win.item?.is_looked_up && win.item.rarity === "Normal")).concat(win.hasLimit ? [["max_price", "max_price"]] : [])
+                                RowLayout {
+                                    required property var modelData
+                                    Layout.columnSpan: 2
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    Caption { Layout.fillWidth: true; text: parent.modelData[0] === "max_price" ? Texts.t("max_price") : Texts.t(parent.modelData[0]) + " " + Texts.t("min"); size: 14; color: Theme.dim }
+                                    NumberInput {
+                                        least: 0
+                                        readonly property var current: win.options[parent.modelData[1]] ?? null
+                                        onCurrentChanged: value = current
+                                        Component.onCompleted: value = current
+                                        onEdited: value => win.setOption(parent.modelData[1], value === null || parent.modelData[0] === "max_price" ? value : Math.round(value))
+                                    }
+                                }
+                            }
                         }
                     }
-                    Caption { visible: rune.modelData.price !== null; text: Texts.price(rune.modelData.price); size: 13; color: Theme.dim }
                 }
             }
-            Rule { Layout.fillWidth: true; visible: !(win.item?.is_goods ?? false) }
-
             Fold {
                 readonly property var danger: win.insight?.danger ?? null
                 visible: danger !== null
@@ -387,98 +557,115 @@ Window {
                 Caption { Layout.fillWidth: true; text: Texts.t("can_be_explained"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
                 ThingList { things: parent.parent.things; onRequest: request => win.request(request) }
             }
-            Repeater {
-                // By number, since a row would get a copy of the filter and change only that
-                model: win.filters.map((filter, i) => i).filter(i => win.showAll || !win.filters[i].hidden)
-                FilterRow {
-                    required property int modelData
-                    filter: win.filters[modelData]
-                    Layout.fillWidth: true
-                    onEdited: win.changed = true
-                    // Only next to a price the same filters gave, and not where a part of it is not worth a search
-                    canAsk: (win.results?.fair?.exalted ?? 0) >= 5 && !win.results.similar && !win.changed && !win.searching && !win.config.off.includes("value")
-                    asking: win.asking === modelData
-                    worth: win.values[modelData] ?? null
-                    onAsked: {
-                        if (win.asking >= 0)
-                            return;
-                        win.asking = modelData;
-                        win.problem = "";
-                        win.request({ kind: "value_of", index: modelData, filters: win.edits(), options: win.options });
-                    }
-                }
-            }
-            Caption {
+            // What it is worth
+            Rectangle {
+                visible: win.item !== null || win.problem !== ""
                 Layout.fillWidth: true
-                visible: (win.item?.unknown.length ?? 0) > 0
-                text: Texts.t("unknown", win.item?.unknown.join(", ") ?? "")
-                color: Theme.warn
-                size: 13
-                wrapMode: Text.Wrap
-            }
-            RowLayout {
-                visible: win.item !== null && !win.item.is_goods
-                readonly property int hiddenCount: win.filters.filter(f => f.hidden).length
-                Tick {
-                    visible: win.item?.can_any_base ?? false
-                    text: Texts.t("any_base")
-                    checked: win.options.any_base ?? false
-                    onToggled: win.setOption("any_base", checked)
-                }
-                ActionButton {
-                    quiet: true
-                    visible: win.showAll && (win.item?.can_any_base ?? false)
-                    text: Texts.t("base_only")
-                    hint: Texts.t("base_only_explained")
-                    onClicked: win.searchBase()
-                }
-                Item { Layout.fillWidth: true }
-                ActionButton {
-                    quiet: true
-                    // With the age and the currency of the offers
-                    text: win.showAll ? Texts.t("less") : Texts.t("more", parent.hiddenCount + 2)
-                    onClicked: win.showAll = !win.showAll
-                }
-            }
-            GridLayout {
-                visible: win.item !== null && !win.item.is_goods
-                columns: 4
-                columnSpacing: 8 * win.u
-                rowSpacing: 5 * win.u
-                Repeater {
-                    model: [["level", "min_item_level", win.item?.item_level], ["quality", "min_quality", win.item?.quality],
-                        ["gem", "min_gem_level", win.item?.gem_level], ["sockets", "min_sockets", win.hasRuneSockets ? null : win.item?.sockets]].filter(o => o[2] || (o[0] === "level" && win.item?.is_looked_up && win.item.rarity === "Normal")).concat(win.hasLimit ? [["max_price", "max_price"]] : [])
-                    RowLayout {
-                        required property var modelData
-                        Layout.columnSpan: 2
+                implicitHeight: priced.implicitHeight + 16 * win.u
+                color: Qt.alpha(Theme.raised, 0.8)
+                border { width: 1; color: win.results?.reliability === "high" ? Qt.alpha(Theme.good, 0.6) : Theme.edge }
+                ColumnLayout {
+                    id: priced
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 * win.u }
+                    spacing: 5 * win.u
+                    Caption {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Caption { Layout.fillWidth: true; text: parent.modelData[0] === "max_price" ? Texts.t("max_price") : Texts.t(parent.modelData[0]) + " " + Texts.t("min"); size: 14; color: Theme.dim }
-                        NumberInput {
-                            least: 0
-                            readonly property var current: win.options[parent.modelData[1]] ?? null
-                            onCurrentChanged: value = current
-                            Component.onCompleted: value = current
-                            onEdited: value => win.setOption(parent.modelData[1], value === null || parent.modelData[0] === "max_price" ? value : Math.round(value))
+                        visible: text !== ""
+                        text: win.searching ? Texts.t(win.advising ? "advising" : "searching") : win.problem
+                        color: win.searching ? Theme.dim : Theme.warn
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 5
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    ColumnLayout {
+                        id: paid
+                        readonly property var traded: win.insight?.traded ?? null
+                        visible: win.isPaid
+                        RowLayout {
+                            PriceTag { text: Texts.t("low_day"); price: paid.traded?.low }
+                            PriceTag { text: Texts.t("traded"); price: paid.traded?.price; main: true }
+                            PriceTag { text: Texts.t("high_day"); price: paid.traded?.high }
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            visible: !!paid.traded?.stack
+                            horizontalAlignment: Text.AlignHCenter
+                            text: Texts.t("stack") + ": " + Texts.price(paid.traded?.stack)
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            size: 13.5
+                            color: paid.traded?.reliability === "low" ? Theme.warn : Theme.dim
+                            text: paid.traded ? [Texts.t("per_hour", Texts.amount(paid.traded.per_hour)), Texts.t("as_of", Texts.traded(paid.traded.time)), Texts.t("source")].join("  ·  ") : ""
+                        }
+                        ActionButton {
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: win.results === null && !win.searching && win.problem === ""
+                            text: Texts.t("show_offers")
+                            onClicked: win.search()
                         }
                     }
-                }
-            }
-            RowLayout {
-                visible: win.item !== null && !win.item.is_goods && (win.showAll || !!win.options.listed || !!win.options.paid_with)
-                spacing: 8 * win.u
-                Repeater {
-                    model: [["listed", ["", "1day", "3days", "1week", "2weeks", "1month", "2months"]], ["paid_with", ["", "exalted", "chaos", "divine", "exalted_divine"]]]
-                    Choice {
-                        required property var modelData
+                    RowLayout {
+                        // For goods, what players paid stands above
+                        visible: win.results !== null && win.results.fair !== null && !paid.visible
+                        PriceTag { text: Texts.t("quick"); price: win.results?.quick }
+                        PriceTag { text: Texts.t("estimated"); price: win.results?.fair; main: true }
+                        PriceTag { text: Texts.t("high"); price: win.results?.high }
+                    }
+                    // The same in the other currencies, which offers often ask for
+                    Caption {
+                        readonly property var price: win.isPaid ? win.insight.traded.price : win.results?.fair ?? null
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        // Next to a highest price the currency would change what that price means
-                        enabled: modelData[0] === "listed" || !win.hasLimit
-                        opacity: enabled ? 1 : 0.4
-                        model: modelData[1].map(value => ({ value: value, text: Texts.t(modelData[0] + "_" + (value || "any")) }))
-                        value: win.options[modelData[0]] ?? ""
-                        onEdited: value => win.setOption(modelData[0], value)
+                        horizontalAlignment: Text.AlignHCenter
+                        visible: text !== ""
+                        text: Texts.otherwise(price)
+                        color: Theme.dim
+                        size: 13.5
+                    }
+                    Caption {
+                        Layout.fillWidth: true
+                        visible: !!win.results?.stack && !paid.visible
+                        horizontalAlignment: Text.AlignHCenter
+                        text: Texts.t("stack") + ": " + Texts.price(win.results?.stack)
+                    }
+                    Caption {
+                        Layout.fillWidth: true
+                        visible: win.results !== null
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        size: 13.5
+                        color: { const r = win.results?.limit ? "medium" : win.results?.reliability; return r === "high" ? Theme.good : r === "medium" ? Theme.dim : Theme.warn; }
+                        text: {
+                            const r = win.results;
+                            if (!r)
+                                return "";
+                            if (r.listings.length === 0)
+                                return r.limit ? Texts.t("none_in_budget", Texts.price(r.limit)) : Texts.t("none_found");
+                            if (r.limit)
+                                return Texts.t("in_budget", Texts.price(r.limit));
+                            if (r.fair === null && r.unpriced > 0)
+                                return Texts.t("no_rate", r.unpriced);
+                            const parts = [Texts.t("rely_" + r.reliability)];
+                            if (r.sellers > 0)
+                                parts.push(Texts.t("based_on", r.sellers));
+                            if (r.left_out > 0)
+                                parts.push(Texts.t("left_out", r.left_out));
+                            return parts.join("  ·  ");
+                        }
+                    }
+                    Caption {
+                        Layout.fillWidth: true
+                        visible: win.results?.similar ?? false
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        size: 13.5
+                        text: Texts.t("similar")
+                    }
+                    RowLayout {
+                        visible: win.trend !== null
+                        Caption { text: Texts.change(win.trend?.change ?? 0) + "  " + Texts.t("since", Texts.age((win.trend?.hours ?? 0) * 3600)); color: Theme.trend(win.trend?.change ?? 0); size: 14 }
+                        Trace { Layout.fillWidth: true; points: win.trend?.points ?? [] }
                     }
                 }
             }
@@ -503,123 +690,86 @@ Window {
                     }
                 }
             }
-            Rule { Layout.fillWidth: true; visible: win.item !== null }
-
-            Caption {
+            // What else there is to know, one part at a time
+            Flow {
+                visible: win.item !== null && win.tabs.length > 1
                 Layout.fillWidth: true
-                visible: text !== ""
-                text: win.searching ? Texts.t(win.advising ? "advising" : "searching") : win.problem
-                color: win.searching ? Theme.dim : Theme.warn
-                wrapMode: Text.Wrap
-                maximumLineCount: 5
-                horizontalAlignment: Text.AlignHCenter
-            }
-            ColumnLayout {
-                id: paid
-                readonly property var traded: win.insight?.traded ?? null
-                visible: win.isPaid
-                RowLayout {
-                    PriceTag { text: Texts.t("low_day"); price: paid.traded?.low }
-                    PriceTag { text: Texts.t("traded"); price: paid.traded?.price; main: true }
-                    PriceTag { text: Texts.t("high_day"); price: paid.traded?.high }
-                }
-                Caption {
-                    Layout.fillWidth: true
-                    visible: !!paid.traded?.stack
-                    horizontalAlignment: Text.AlignHCenter
-                    text: Texts.t("stack") + ": " + Texts.price(paid.traded?.stack)
-                }
-                Caption {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    size: 13.5
-                    color: paid.traded?.reliability === "low" ? Theme.warn : Theme.dim
-                    text: paid.traded ? [Texts.t("per_hour", Texts.amount(paid.traded.per_hour)), Texts.t("as_of", Texts.traded(paid.traded.time)), Texts.t("source")].join("  ·  ") : ""
-                }
-                ActionButton {
-                    Layout.alignment: Qt.AlignHCenter
-                    visible: win.results === null && !win.searching && win.problem === ""
-                    text: Texts.t("show_offers")
-                    onClicked: win.search()
-                }
-            }
-            RowLayout {
-                visible: win.trend !== null
-                Caption { text: Texts.change(win.trend?.change ?? 0) + "  " + Texts.t("since", Texts.age((win.trend?.hours ?? 0) * 3600)); color: Theme.trend(win.trend?.change ?? 0); size: 14 }
-                Trace { Layout.fillWidth: true; points: win.trend?.points ?? [] }
-            }
-            RowLayout {
-                // For goods, what players paid stands above
-                visible: win.results !== null && win.results.fair !== null && !paid.visible
-                PriceTag { text: Texts.t("quick"); price: win.results?.quick }
-                PriceTag { text: Texts.t("fair"); price: win.results?.fair; main: true }
-                PriceTag { text: Texts.t("high"); price: win.results?.high }
-            }
-            Caption {
-                Layout.fillWidth: true
-                visible: !!win.results?.stack && !paid.visible
-                horizontalAlignment: Text.AlignHCenter
-                text: Texts.t("stack") + ": " + Texts.price(win.results?.stack)
-            }
-            Caption {
-                Layout.fillWidth: true
-                visible: win.results !== null
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                size: 13.5
-                color: { const r = win.results?.limit ? "medium" : win.results?.reliability; return r === "high" ? Theme.good : r === "medium" ? Theme.dim : Theme.warn; }
-                text: {
-                    const r = win.results;
-                    if (!r)
-                        return "";
-                    if (r.listings.length === 0)
-                        return r.limit ? Texts.t("none_in_budget", Texts.price(r.limit)) : Texts.t("none_found");
-                    if (r.limit)
-                        return Texts.t("in_budget", Texts.price(r.limit));
-                    if (r.fair === null && r.unpriced > 0)
-                        return Texts.t("no_rate", r.unpriced);
-                    const parts = [Texts.t("rely_" + r.reliability)];
-                    if (r.sellers > 0)
-                        parts.push(Texts.t("based_on", r.sellers));
-                    if (r.left_out > 0)
-                        parts.push(Texts.t("left_out", r.left_out));
-                    return parts.join("  ·  ");
-                }
-            }
-            Caption {
-                Layout.fillWidth: true
-                visible: win.results?.similar ?? false
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                size: 13.5
-                text: Texts.t("similar")
-            }
-            ColumnLayout {
-                visible: win.advice !== null
-                spacing: 3 * win.u
-                Caption { text: Texts.t("ai_says") + "  ·  " + Texts.t("ai_" + (win.advice?.action ?? "sell")); size: 14; color: Theme.bright; font.family: Theme.title }
+                Layout.topMargin: 3 * win.u
+                spacing: 16 * win.u
                 Repeater {
-                    model: win.advice ? [win.advice.reason, win.advice.next].filter(text => text) : []
-                    Caption {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        text: modelData
-                        textFormat: Text.PlainText
-                        size: 14
-                        wrapMode: Text.Wrap
+                    model: win.tabs
+                    Row {
+                        id: entry
+                        required property var modelData
+                        spacing: 4 * win.u
+                        Choose {
+                            size: 15.5
+                            text: entry.modelData.text
+                            current: win.tab === entry.modelData.id
+                            onChosen: win.tab = entry.modelData.id
+                        }
+                        Caption { visible: text !== ""; text: entry.modelData.note; size: 12; color: Theme.gold }
                     }
                 }
             }
-            ActionButton {
-                Layout.alignment: Qt.AlignHCenter
-                visible: win.config.ai.provider !== "off" && win.item !== null && !win.item.is_goods && win.filters.length > 0 && win.advice === null && !win.searching
-                text: Texts.t("advise")
-                onClicked: { win.request({ kind: "advise", options: win.options }); win.typing = false; }
+            RowLayout {
+                visible: win.item !== null && !win.item.is_goods && win.tab === "offers"
+                spacing: 8 * win.u
+                Repeater {
+                    model: [["listed", ["", "1day", "3days", "1week", "2weeks", "1month", "2months"]], ["paid_with", ["", "exalted", "chaos", "divine", "exalted_divine"]]]
+                    Choice {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        // Next to a highest price the currency would change what that price means
+                        enabled: modelData[0] === "listed" || !win.hasLimit
+                        opacity: enabled ? 1 : 0.4
+                        model: modelData[1].map(value => ({ value: value, text: Texts.t(modelData[0] + "_" + (value || "any")) }))
+                        value: win.options[modelData[0]] ?? ""
+                        onEdited: value => win.setOption(modelData[0], value)
+                    }
+                }
             }
+            RowLayout {
+                visible: win.tab === "offers" && (win.results?.listings.length ?? 0) > 0
+                Layout.leftMargin: 6 * win.u
+                Layout.rightMargin: 6 * win.u
+                spacing: 8 * win.u
+                component Head: Caption { size: 12.5; color: Theme.gold }
+                Head { Layout.preferredWidth: 160 * win.u; text: Texts.t("l_price") + "  ↑" }
+                Head { Layout.preferredWidth: (win.results?.is_goods ? 78 : 44) * win.u; text: win.results?.is_goods ? "" : "iLvl" }
+                Head { Layout.fillWidth: true; text: Texts.t("l_seller") }
+                Head { Layout.preferredWidth: 52 * win.u; horizontalAlignment: Text.AlignRight; text: Texts.t("l_age") }
+            }
+            ColumnLayout {
+                spacing: 0
+                visible: win.results !== null && win.tab === "offers"
+                Repeater {
+                    model: win.results?.listings.slice(0, 10) ?? []
+                    ListingRow {
+                        required property var modelData
+                        listing: modelData
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+            RowLayout {
+                visible: win.results !== null && win.tab === "offers"
+                Caption {
+                    Layout.fillWidth: true
+                    text: win.results ? Texts.t("found", win.results.total >= 10000 ? "10 000+" : win.results.total) : ""
+                    color: Theme.dim
+                    size: 13
+                }
+                ActionButton { quiet: true; text: Texts.t("browser"); onClicked: Qt.openUrlExternally(win.results.url) }
+            }
+            Rule { Layout.fillWidth: true; visible: win.item !== null }
             Repeater {
                 model: win.insight?.compare ?? []
                 Fold {
                     id: comparison
+                    visible: win.tab === "compare"
+                    open: true
                     required property var modelData
                     readonly property int better: modelData.differences.filter(d => d.better).length
                     text: Texts.t("against", modelData.name)
@@ -659,26 +809,18 @@ Window {
                     }
                 }
             }
-            Repeater {
-                model: win.additions
-                Fold {
-                    id: addition
-                    required property var modelData
-                    open: true
-                    text: modelData.name
-                    PluginRows { rows: addition.modelData.rows }
-                }
-            }
             ReworkFold {
                 id: reworking
-                visible: choices !== null
+                bare: true
+                visible: choices !== null && win.tab === "rework"
                 choices: win.insight?.rework ?? null
                 onTried: change => win.request({ kind: "rework", change: change })
             }
             Fold {
                 id: relatives
                 readonly property var group: win.insight?.related ?? null
-                visible: group !== null
+                bare: true
+                visible: group !== null && win.tab === "related"
                 text: Texts.t("m_related")
                 summary: group ? String(group.sources.length + group.drops.length) : ""
                 Caption { text: Texts.t("sources"); size: 13; color: Theme.dim }
@@ -688,10 +830,43 @@ Window {
             }
             CraftFold {
                 id: crafting
-                visible: win.insight?.craft ? true : false
+                bare: true
+                visible: !!win.insight?.craft && win.tab === "craft"
                 info: win.insight?.craft ?? null
                 steps: win.insight?.steps ?? []
                 worth: win.worth
+            }
+            ColumnLayout {
+                visible: win.advice !== null
+                spacing: 3 * win.u
+                Caption { text: Texts.t("ai_says") + "  ·  " + Texts.t("ai_" + (win.advice?.action ?? "sell")); size: 14; color: Theme.bright; font.family: Theme.title }
+                Repeater {
+                    model: win.advice ? [win.advice.reason, win.advice.next].filter(text => text) : []
+                    Caption {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: modelData
+                        textFormat: Text.PlainText
+                        size: 14
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            ActionButton {
+                Layout.alignment: Qt.AlignHCenter
+                visible: win.config.ai.provider !== "off" && win.item !== null && !win.item.is_goods && win.filters.length > 0 && win.advice === null && !win.searching
+                text: Texts.t("advise")
+                onClicked: { win.request({ kind: "advise", options: win.options }); win.typing = false; }
+            }
+            Repeater {
+                model: win.additions
+                Fold {
+                    id: addition
+                    required property var modelData
+                    open: true
+                    text: modelData.name
+                    PluginRows { rows: addition.modelData.rows }
+                }
             }
             RowLayout {
                 visible: win.item !== null
@@ -718,28 +893,6 @@ Window {
                 Act { kind: "watch"; visible: !win.config.off.includes("watch") && !(win.item?.is_goods ?? true) && !reworking.isChanged }
                 Act { kind: "equip"; visible: !win.config.off.includes("gear") && (win.insight?.can_equip ?? false) && !reworking.isChanged }
                 Item { Layout.fillWidth: true }
-            }
-            ColumnLayout {
-                spacing: 0
-                visible: win.results !== null
-                Repeater {
-                    model: win.results?.listings.slice(0, 12) ?? []
-                    ListingRow {
-                        required property var modelData
-                        listing: modelData
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-            RowLayout {
-                visible: win.results !== null
-                Caption {
-                    Layout.fillWidth: true
-                    text: win.results ? win.results.league + "  ·  " + Texts.t("found", win.results.total >= 10000 ? "10 000+" : win.results.total) : ""
-                    color: Theme.dim
-                    size: 13
-                }
-                ActionButton { quiet: true; text: Texts.t("browser"); onClicked: Qt.openUrlExternally(win.results.url) }
             }
             RowLayout {
                 visible: linked.count > 0
