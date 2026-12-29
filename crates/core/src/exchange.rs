@@ -27,6 +27,11 @@ const CURRENT: u64 = 3 * HOUR;
 const ENOUGH: f64 = 30.0;
 /// Fewer deals than this do not make a market.
 const MARKET: f64 = 10.0;
+/// When players pay so many times more or less with another currency, no price is certain. On 2026-12-29 nine of ten goods whose
+/// markets agreed were within 25 % of poe2scout.com, and one of four of the others.
+const DISPUTED: f64 = 2.0;
+/// With trades in so many hours a single one does not have to count.
+const SEVERAL: usize = 4;
 /// Deals further away from the usual price than this are mistakes, such as a Divine Orb for a handful of cheap essences.
 const USUAL: f64 = 1.8;
 
@@ -225,17 +230,33 @@ impl Exchange {
 
     /// The currency that most of the value is paid with. The same goods often cost much less for Exalted Orbs, where
     /// sellers in a hurry give them away one by one, so a mix of the markets would be a price that no one pays.
+    ///
+    /// Players also hand over riches with a deal that no price explains, such as 175 Divine Orbs for a cheap essence. So a
+    /// currency only counts when it is used in at least half as many hours as the most common one, and its best hour is left
+    /// out where there are enough others.
     fn main_market(&self, item: &str) -> Option<Currency> {
-        let mut markets: BTreeMap<Currency, (f64, f64)> = BTreeMap::new();
+        #[derive(Default)]
+        struct Market {
+            hours: usize,
+            weight: f64,
+            value: f64,
+            best: f64,
+        }
+        let mut markets: BTreeMap<Currency, Market> = BTreeMap::new();
         // Only the hours a price can come from, since goods move from one currency to the other as they rise and fall
         let from = self.newest()?.saturating_sub(WINDOW * HOUR);
         for deal in self.hours.range(from..).filter_map(|(_, trades)| trades.get(item)).flatten() {
             let market = markets.entry(deal.paid_with).or_default();
-            market.0 += deal.value;
-            market.1 += deal.weight;
+            market.hours += 1;
+            market.weight += deal.weight;
+            market.value += deal.value;
+            market.best = market.best.max(deal.value);
         }
-        let real = markets.iter().filter(|(_, (_, weight))| *weight >= MARKET).max_by(|a, b| a.1 .0.total_cmp(&b.1 .0));
-        real.or_else(|| markets.iter().max_by(|a, b| a.1 .1.total_cmp(&b.1 .1))).map(|(currency, _)| *currency)
+        let most = markets.values().map(|m| m.hours).max()?;
+        let value = |m: &Market| if most >= SEVERAL { m.value - m.best } else { m.value };
+        let real = markets.iter().filter(|(_, m)| m.weight >= MARKET && m.hours * 2 >= most).max_by(|a, b| value(a.1).total_cmp(&value(b.1)));
+        let common = || markets.iter().max_by(|a, b| a.1.hours.cmp(&b.1.hours).then(a.1.weight.total_cmp(&b.1.weight)));
+        real.or_else(common).map(|(currency, _)| *currency)
     }
 
     /// The English name of the currency a seller should ask for.
@@ -253,7 +274,7 @@ impl Exchange {
     }
 
     fn price_at(&self, item: &str, market: Currency, until: u64) -> Option<Traded> {
-        let (mut deals, mut weight, mut count, mut hours, mut time) = (Vec::new(), 0.0, 0.0, 0.0, None);
+        let (mut deals, mut others, mut weight, mut count, mut hours, mut time) = (Vec::new(), Vec::<&Trades>::new(), 0.0, 0.0, 0.0, None);
         for (hour, trades) in self.hours.range(until.saturating_sub(WINDOW * HOUR)..=until).rev() {
             hours += 1.0;
             let Some(trades) = trades.get(item) else { continue };
@@ -264,6 +285,7 @@ impl Exchange {
                 weight += deal.weight;
                 deals.push(Trades { weight: deal.weight * freshness, ..*deal });
             }
+            others.extend(trades.iter().filter(|d| d.paid_with != market));
             time = time.or((deals.len() > before).then_some(*hour));
             if weight >= ENOUGH {
                 break;
@@ -275,7 +297,15 @@ impl Exchange {
             MARKET.. => Reliability::Medium,
             _ => Reliability::Low,
         };
-        Some(Traded { price: usual_price(&deals)?, per_hour: count / hours, reliability, time: time? })
+        let price = usual_price(&deals)?;
+        let sold: f64 = deals.iter().map(|d| d.count).sum();
+        let is_disputed = [Currency::Exalted, Currency::Chaos, Currency::Divine].into_iter().any(|currency| {
+            let there: Vec<Trades> = others.iter().filter(|d| d.paid_with == currency).map(|d| **d).collect();
+            let is_real = there.iter().map(|d| d.count).sum::<f64>() * 2.0 >= sold;
+            is_real && usual_price(&there).is_some_and(|other| !(1.0 / DISPUTED..=DISPUTED).contains(&(other / price)))
+        });
+        let reliability = if is_disputed { reliability.min(Reliability::Medium) } else { reliability };
+        Some(Traded { price, per_hour: count / hours, reliability, time: time? })
     }
 
     /// The items whose price changed most within a day, the largest rise first. Rarely traded ones are left out.
@@ -313,6 +343,24 @@ mod tests {
 
     fn market(league: &str, a: (&str, u64), b: (&str, u64)) -> Value {
         json!({ "league": league, "market_pair": [a.0, b.0], "volume_traded": { a.0: a.1, b.0: b.1 } })
+    }
+
+    #[test]
+    fn a_gift_that_looks_like_a_deal_sets_no_price() {
+        let essence = "Metadata/Items/Currency/CurrencyUpgradeToRare";
+        let name = name(essence).unwrap();
+        let mut exchange = Exchange::default();
+        for i in 0..6 {
+            let mut markets = vec![market("L", (DIVINE, 100), (EXALTED, 30_000)), market("L", (essence, 5), (EXALTED, 50))];
+            if i == 2 {
+                markets.push(market("L", (essence, 10), (DIVINE, 1750)));
+            }
+            let hour = HOUR_1 + i * HOUR;
+            let answer = json!({ "next_change_id": hour + HOUR, "markets": markets });
+            exchange.add(hour, read_hour(&answer, hour, "L").unwrap());
+        }
+        assert_eq!(exchange.paid_with(name), Some("Exalted Orb"));
+        assert!((exchange.price(name).unwrap().price - 10.0).abs() < 1e-9);
     }
 
     #[test]
@@ -467,6 +515,13 @@ mod tests {
         let price = exchange.price("X").unwrap();
         assert!((15.9..16.1).contains(&price.price) && price.reliability == Reliability::High, "{price:?}");
         assert_eq!(exchange.history("X").len(), 2);
+        // Real deals with a Body Rune: nearly as many pay a quarter with another currency
+        let mut exchange = Exchange::default();
+        for age in 0..3 {
+            let deals = vec![deal(40.0, 75.0, Currency::Chaos), deal(83.0, 17.8, Currency::Exalted)];
+            exchange.add(HOUR_1 - age * HOUR, Hour::from([("Y".to_owned(), deals)]));
+        }
+        assert_eq!(exchange.price("Y").unwrap().reliability, Reliability::Medium);
     }
 
     #[test]

@@ -1,0 +1,220 @@
+//! Compares prices of Devisio with what items really sold for.
+//!
+//! `sold watch FILE` writes the newest offers of rare and unique items. `sold price FILE MINUTES COUNT` looks after so many
+//! minutes which of them are gone, and prices up to COUNT of those from their text, the way a price check does.
+//! `sold goods EXCHANGE_CACHE` tells how close the price of goods comes to the trades of later hours, without the trade site.
+//!
+//! Only offers that can be bought at once count, so what is gone was bought, except for the few that were withdrawn.
+
+use devisio_core::{exchange::Exchange, filters::stat_filters, listing_text::item_text, lists::TradeLists, parser::parse, pricing::find, trade::*};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const HOUR: u64 = 3600;
+/// Longer than a block of the site, which it can wait out.
+const BLOCK: u64 = 700;
+/// The category, the rarity, and the least price in Exalted Orbs.
+const SEARCHES: &[(&str, &str, u32)] = &[
+    ("accessory.ring", "rare", 40),
+    ("accessory.amulet", "rare", 370),
+    ("accessory.belt", "rare", 40),
+    ("armour.helmet", "rare", 40),
+    ("armour.chest", "rare", 370),
+    ("armour.gloves", "rare", 40),
+    ("armour.boots", "rare", 370),
+    ("weapon", "rare", 40),
+    ("jewel", "rare", 40),
+    ("armour.focus", "rare", 40),
+    ("accessory.ring", "unique", 40),
+    ("accessory.amulet", "unique", 40),
+    ("accessory.belt", "unique", 40),
+    ("armour.helmet", "unique", 40),
+    ("armour.chest", "unique", 370),
+    ("armour.gloves", "unique", 40),
+    ("armour.boots", "unique", 40),
+    ("weapon", "unique", 40),
+    ("jewel", "unique", 40),
+    ("accessory", "unique", 1500),
+];
+
+/// `find` only tells the log when the wider search had no room, and then its answer is incomplete.
+static CUT_SHORT: AtomicBool = AtomicBool::new(false);
+struct Notice;
+impl log::Log for Notice {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        if record.level() <= log::Level::Warn && record.target().starts_with("devisio") {
+            CUT_SHORT.store(true, Ordering::Relaxed);
+            eprintln!("  {}", record.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
+fn game_runs() -> bool {
+    std::process::Command::new("pgrep").args(["-f", "PathOfExileSteam"]).output().is_ok_and(|o| o.status.success())
+}
+
+/// Waits as long as the site asks for, and while the user plays. Ends the program at a block.
+fn patient<T>(mut ask: impl FnMut() -> Result<T, TradeError>) -> Option<T> {
+    loop {
+        while game_runs() {
+            std::thread::sleep(Duration::from_secs(30));
+        }
+        CUT_SHORT.store(false, Ordering::Relaxed);
+        match ask() {
+            Ok(_) if CUT_SHORT.load(Ordering::Relaxed) => std::thread::sleep(Duration::from_secs(60)),
+            Ok(answer) => return Some(answer),
+            Err(TradeError::Limited(seconds)) if seconds > BLOCK => {
+                eprintln!("blocked for {seconds} s, so it ends here");
+                std::process::exit(1);
+            }
+            Err(TradeError::Limited(seconds)) => std::thread::sleep(Duration::from_secs(seconds + 1)),
+            Err(e) => {
+                eprintln!("  {e}");
+                return None;
+            }
+        }
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+fn write(file: &str, line: &Value) {
+    let mut out = std::fs::OpenOptions::new().create(true).append(true).open(file).expect("a file");
+    writeln!(out, "{line}").expect("a writable file");
+}
+
+fn exchange() -> Exchange {
+    let path = std::env::var("EXCHANGE").expect("EXCHANGE is the file with the cached exchange");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("a readable file")).expect("the cache of the exchange")
+}
+
+fn client(league: &str) -> TradeClient {
+    let client = TradeClient::of_user().background();
+    client.set_traded(league, exchange().rates());
+    client
+}
+
+fn watch(file: &str) {
+    let league = std::env::var("LEAGUE").expect("LEAGUE");
+    let client = client(&league);
+    for (category, rarity, least) in SEARCHES {
+        let query = json!({
+            "query": {
+                "status": { "option": "securable" },
+                "stats": [{ "type": "and", "filters": [] }],
+                "filters": {
+                    "type_filters": { "filters": { "category": { "option": category }, "rarity": { "option": rarity } } },
+                    "trade_filters": { "filters": { "price": { "min": least } } },
+                },
+            },
+            "sort": { "indexed": "desc" },
+        });
+        let Some((search, ids, total)) = patient(|| client.account_search(&league, &query)) else { continue };
+        for part in ids[..ids.len().min(20)].chunks(10) {
+            let Some(listings) = patient(|| client.account_fetch(&search, part)) else { continue };
+            write(file, &json!({ "kind": format!("{rarity} {category}"), "time": now(), "search": search, "ids": part, "listings": listings }));
+        }
+        eprintln!("{rarity} {category}: {total}");
+    }
+}
+
+fn price(file: &str, minutes: u64, count: usize) {
+    let league = std::env::var("LEAGUE").expect("LEAGUE");
+    let client = client(&league);
+    let lines: Vec<Value> = std::fs::read_to_string(file).expect("a file").lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let mut gone: Vec<Value> = Vec::new();
+    for line in lines.iter().filter(|l| l["ids"].is_array()) {
+        let due = line["time"].as_u64().unwrap_or(0) + minutes * 60;
+        std::thread::sleep(Duration::from_secs(due.saturating_sub(now())));
+        let ids: Vec<String> = line["ids"].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(str::to_owned)).collect();
+        let Some(later) = patient(|| client.account_fetch(line["search"].as_str().unwrap_or_default(), &ids)) else { continue };
+        for was in line["listings"].as_array().into_iter().flatten() {
+            let is = later.iter().find(|l| l["id"] == was["id"]);
+            let left = is.is_none_or(|l| l["gone"] == true || l["listing"]["price"].is_null());
+            write(file, &json!({ "after": minutes, "id": was["id"], "gone": left, "price": is.map(|l| &l["listing"]["price"]) }));
+            if left {
+                gone.push(json!({ "kind": line["kind"], "was": was }));
+            }
+        }
+    }
+    eprintln!("{} gone", gone.len());
+    // From each kind in turn, so that none fills the whole count
+    let mut order: Vec<(usize, usize)> = Vec::new();
+    for (i, item) in gone.iter().enumerate() {
+        order.push((gone[..i].iter().filter(|g| g["kind"] == item["kind"]).count(), i));
+    }
+    order.sort_unstable();
+    let mut done = 0;
+    for (_, i) in order {
+        if done == count {
+            break;
+        }
+        let (kind, was) = (&gone[i]["kind"], &gone[i]["was"]);
+        let asked = &was["listing"]["price"];
+        let (Some(amount), Some(currency)) = (asked["amount"].as_f64(), asked["currency"].as_str()) else { continue };
+        let Some(rate) = client.rate(&league, currency) else { continue };
+        let Some(text) = item_text(&was["item"]) else { continue };
+        let item = match parse(&text, &TradeLists::default()) {
+            Ok(item) => item,
+            Err(e) => {
+                write(file, &json!({ "unread": e.to_string(), "text": text }));
+                continue;
+            }
+        };
+        let filters = stat_filters(&item, 10.0, true);
+        let search = Search::for_item(&item);
+        let Some(found) = patient(|| find(&client, &league, &item, &search, &filters, true)) else { continue };
+        done += 1;
+        let chosen: Vec<&str> = filters.iter().filter(|f| f.enabled).map(|f| f.text.as_str()).collect();
+        let show = |p: &Option<devisio_core::pricing::Price>| p.map(|p| p.exalted);
+        eprintln!("{done} {kind} {}: sold for {:.0}, quick {:?} fair {:?} high {:?} {}", item.info.ref_name, amount * rate, show(&found.quick), show(&found.fair), show(&found.high), found.reliability);
+        write(file, &json!({
+            "kind": kind, "name": item.info.ref_name, "base": was["item"]["baseType"], "corrupted": item.corrupted, "sold": amount * rate,
+            "quick": show(&found.quick), "fair": show(&found.fair), "high": show(&found.high), "reliability": found.reliability,
+            "similar": found.similar, "total": found.total, "sellers": found.sellers, "left_out": found.left_out, "chosen": chosen,
+            "asks": found.listings.iter().map(|l| (l.price.map(|p| p.exalted), l.age as u64, &l.seller)).collect::<Vec<_>>(), "text": text,
+        }));
+    }
+}
+
+/// The price as it was known at an hour, against the trades two hours later, when a user would see it.
+fn goods() {
+    let all = exchange();
+    let hours: Value = serde_json::to_value(&all).expect("an exchange");
+    let hours = hours["hours"].as_object().expect("hours").clone();
+    let times: Vec<u64> = hours.keys().filter_map(|k| k.parse().ok()).collect();
+    for later in &times {
+        let Some(known) = times.iter().find(|t| **t + 2 * HOUR == *later) else { continue };
+        let until = |time: u64| -> Exchange {
+            let part: serde_json::Map<String, Value> = hours.iter().filter(|(k, _)| k.parse::<u64>().is_ok_and(|k| k <= time)).map(|(k, v)| (k.clone(), v.clone())).collect();
+            serde_json::from_value(json!({ "hours": part })).expect("an exchange")
+        };
+        let before = until(*known);
+        let after: Exchange = serde_json::from_value(json!({ "hours": { later.to_string(): hours[&later.to_string()] } })).expect("an exchange");
+        for name in after.names() {
+            if let (Some(own), Some(real)) = (before.price(&name), after.price(&name)) {
+                println!("{}", json!({ "known": known, "name": name, "own": own.price, "real": real.price, "per_hour": real.per_hour, "reliability": format!("{:?}", own.reliability), "same_market": before.paid_with(&name) == after.paid_with(&name) }));
+            }
+        }
+    }
+}
+
+fn main() {
+    log::set_logger(&Notice).expect("the only logger");
+    log::set_max_level(log::LevelFilter::Warn);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["watch", file] => watch(file),
+        ["price", file, minutes, count] => price(file, minutes.parse().expect("minutes"), count.parse().expect("a number")),
+        ["goods"] => goods(),
+        _ => eprintln!("sold watch FILE | sold price FILE MINUTES COUNT | sold goods"),
+    }
+}

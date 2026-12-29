@@ -16,6 +16,8 @@
 - The ratings of waystone modifiers are set with one click each. Two of them told the opposite.
 - "End session" works without maps or loot too, for example in the campaign. Sessions of a minute or more are kept, and each
   past one opens with a click or from the list at the top.
+- A single odd deal on the currency exchange no longer sets the price of rarely traded goods. A cheap essence could show 175
+  Divine Orbs. Where players pay very different prices with different currencies, Devisio no longer calls the price very reliable.
 - The session overview is a widget of its own.
 - Each widget can have a key that shows and hides it while you play, under "Widgets" in the overview.
 - Prices on the items (`F6`) come faster at high resolutions, since gamescope no longer has to pack the picture first.
