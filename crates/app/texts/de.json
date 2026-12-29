@@ -312,7 +312,7 @@
   "n_imported": "%1 Gegenstände übernommen.",
   "n_bad_build": "Das ist kein Export-Code aus Path of Building.",
   "n_site": "Prüfung nicht möglich: %1",
-  "maps_explained": "So stuft Devisio Eigenschaften von Wegsteinen ein. Was dein Build nicht verträgt, kannst du strenger bewerten.",
+  "maps_explained": "Maus auf einen Wegstein und Taste drücken: Ein Rahmen in Grün, Gelb oder Rot zeigt, wie gefährlich er für dich ist. Unten legst du fest, was dein Build nicht verträgt.",
   "search_mods": "Eigenschaft suchen",
   "notes_hint": "Notizen, werden automatisch gespeichert",
   "s_text": "Textgröße",
@@ -686,5 +686,8 @@
   "tab_counted": "Ins Vermögen übernommen: %1 Währungen",
   "tab_unread": "Nicht gelesen: %1",
   "wealth_tab": "Öffne das Währungsfach deiner Truhe und drück %1, dann kommen alle Mengen auf einmal ins Vermögen.",
-  "widget_key": "Taste zum Ein- und Ausblenden"
+  "widget_key": "Taste zum Ein- und Ausblenden",
+  "session_now": "Laufende Sitzung",
+  "session_back": "Zur laufenden Sitzung",
+  "rating_off": "Zurück zur Vorgabe"
 }

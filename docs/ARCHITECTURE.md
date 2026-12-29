@@ -107,6 +107,10 @@ prices. That can be older than the check: the picture stays in memory until the 
 newer: checked items wait for a picture just as long. Whoever checks items and never presses that key sees the price once, and
 it is not kept.
 
+`engine/waystones.rs` marks the checked waystones by their danger. Waystones of a tier look the same, so no picture could tell
+later which one it was. The marks are therefore never stored, and each click, key or tab change takes away those that may no
+longer fit. The cells of the inventory come from `grid::inventory_cell`.
+
 With each picture `looks.rs` compares the places of all known prices with it, by the light of the fields without their hue,
 because the ground behind an item changes its colour below the cursor. Two items with the same art in the same place of
 different tabs cannot be told apart. A moved item needs a new check.

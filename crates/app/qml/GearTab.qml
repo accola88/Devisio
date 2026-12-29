@@ -90,7 +90,7 @@ ColumnLayout {
     RowLayout {
         spacing: 8 * tab.u
         Caption { text: Texts.t("budget"); size: 14; color: Theme.dim }
-        NumberInput { least: 0; implicitWidth: 74 * tab.u; implicitHeight: 27 * tab.u; placeholderText: "∞"; value: tab.settings.budget; onEdited: number => tab.change("budget", number || null) }
+        NumberInput { least: 0; implicitWidth: 52 * tab.u; implicitHeight: 27 * tab.u; placeholderText: "∞"; value: tab.settings.budget; onEdited: number => tab.change("budget", number || null) }
         Choice {
             implicitWidth: 64 * tab.u
             model: ["divine", "exalted"].map(v => ({ value: v, text: Texts.currency(v) }))
@@ -102,7 +102,11 @@ ColumnLayout {
         Choice {
             id: penalty
             visible: tab.sums?.is_partial ?? true
-            implicitWidth: 176 * tab.u
+            // As much as the text needs, and less where the row has no room
+            Layout.fillWidth: true
+            Layout.maximumWidth: 212 * tab.u
+            Layout.minimumWidth: 100 * tab.u
+            implicitWidth: 212 * tab.u
             model: [[-60, Texts.t("after_campaign")]].concat([6, 5, 4, 3, 2, 1].map(act => [act * -10 + 10, Texts.t("act_n", act)])).map(([value, text]) => ({ value: value, text: value + " %  " + text }))
             value: tab.settings.penalty
             onEdited: value => tab.change("penalty", value)

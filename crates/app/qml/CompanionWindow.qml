@@ -82,6 +82,7 @@ Window {
         ColumnLayout {
             Layout.fillHeight: true
             Layout.preferredWidth: 176 * win.u
+            Layout.minimumWidth: 176 * win.u
             Layout.maximumWidth: 176 * win.u
             spacing: 2 * win.u
             Repeater {

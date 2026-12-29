@@ -25,6 +25,8 @@ Window {
     property var quotes: ({})
     /// Known prices of the items in the picture that the user asked for with the hotkey.
     property var known: []
+    /// How dangerous the checked waystones are.
+    property var dangers: []
     property string note
     /// The user is in another window of Devisio on the monitor of the game, which the marks would cover.
     property bool covered: false
@@ -37,7 +39,7 @@ Window {
     readonly property bool hasGrid: !!marks?.grid
     readonly property real cell: hasGrid ? marks.grid.cell * area.height : 0
     readonly property var items: hasGrid && stash ? stash.items.filter(i => i.tab === marks.tab) : []
-    readonly property bool wanted: !covered && (hasGrid || spots !== null || note !== "" || known.length > 0)
+    readonly property bool wanted: !covered && (hasGrid || spots !== null || note !== "" || known.length > 0 || dangers.length > 0)
     property real aspect: 0
 
     width: Math.round(area.width)
@@ -131,7 +133,17 @@ Window {
         known = found;
     }
 
+    function showDangers(marks: var) {
+        if (marks.length > 0) {
+            aspect = marks[0].aspect;
+            if (!covered)
+                place();
+        }
+        dangers = marks;
+    }
+
     function clear() {
+        dangers = [];
         marks = null;
         spots = null;
         known = [];
@@ -248,6 +260,34 @@ Window {
                 standsOut: tag.standsOut
                 words: tag.area.w * win.width > 80 * win.u ? Texts.price(tag.modelData.price) : Texts.brief(tag.modelData.price)
                 ink: tag.modelData.is_old ? Theme.dim : tag.modelData.is_rough ? Theme.text : Theme.bright
+            }
+        }
+    }
+
+    Repeater {
+        model: win.dangers
+        Rectangle {
+            id: danger
+            required property var modelData
+            readonly property color shade: ({ fine: Theme.good, careful: Theme.warn, avoid: Theme.bad })[modelData.rating]
+            x: Math.round(modelData.area.x * win.width)
+            y: Math.round(modelData.area.y * win.height)
+            width: Math.round(modelData.area.w * win.width)
+            height: Math.round(modelData.area.h * win.height)
+            color: "transparent"
+            border { width: Math.max(2, Math.round(2.5 * win.u)); color: shade }
+            // The colour alone would not tell everyone apart. The tier stands at the lower right
+            Rectangle {
+                width: Math.round(Math.min(parent.width * 0.4, 20 * win.u))
+                height: width
+                color: danger.shade
+                Text {
+                    anchors.centerIn: parent
+                    text: ({ fine: "✓", careful: "!", avoid: "✕" })[danger.modelData.rating]
+                    textFormat: Text.PlainText
+                    color: Theme.ground
+                    font { bold: true; pixelSize: Math.max(7, parent.height * 0.8) }
+                }
             }
         }
     }

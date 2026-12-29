@@ -5,12 +5,18 @@
 - The whole currency tab counts for your wealth with one key: open it in your stash and press `F6`. Devisio reads what lies in
   each cell and how many, also in the free cells at the bottom, and tells what it could not read. A cell under a window of the
   game stays as it was. It works at every resolution; below 1080p more cells stay unread.
+- A checked waystone keeps a green, yellow or red frame in your inventory or stash, so you can go through several and see which
+  ones are too dangerous for you. The frame goes when you move the waystone or close the window. The price check does it too.
+- The ratings of waystone modifiers are set with one click each. Two of them told the opposite.
+- "End session" works without maps or loot too, for example in the campaign. Sessions of a minute or more are kept, and each
+  past one opens with a click or from the list at the top.
 - The session overview is a widget of its own.
 - Each widget can have a key that shows and hides it while you play, under "Widgets" in the overview.
 - Prices on the items (`F6`) come faster at high resolutions, since gamescope no longer has to pack the picture first.
 - Devisio gives memory back when you close the overview or the settings.
 - It sleeps while nothing happens, instead of looking at the keyboard 30 times a second.
 - A warning in the settings when two things have the same hotkey.
+- The pages for pictures and gear fit into the window.
 
 ## 0.1.0 (2026-12-29)
 

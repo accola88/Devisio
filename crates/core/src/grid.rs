@@ -99,6 +99,24 @@ pub fn is_on_cells(x: f64, y: f64, aspect: f64, layout: Layout, correction: Corr
     (grid.left..grid.left + side).contains(&(x * aspect * 1000.0)) && (grid.top..grid.top + side).contains(&(y * 1000.0))
 }
 
+/// The cell of the inventory at a place, measured in a picture of the game. `None` beside its cells.
+pub fn inventory_cell(x: f64, y: f64, aspect: f64) -> Option<Area> {
+    const ROWS: f64 = 5.0;
+    const CELL: f64 = 52.6 / 1080.0;
+    const TOP: f64 = 589.0 / 1080.0;
+    /// From the right edge of the game to the left edge of the cells.
+    const START: f64 = 648.0 / 1080.0;
+    let bar = ((aspect - WIDEST) / 2.0).max(0.0);
+    let left = aspect - bar - START;
+    let (column, row) = (((x * aspect - left) / CELL).floor(), ((y - TOP) / CELL).floor());
+    ((0.0..f64::from(SIDE)).contains(&column) && (0.0..ROWS).contains(&row)).then(|| Area {
+        x: (left + column * CELL) / aspect,
+        y: TOP + row * CELL,
+        w: CELL / aspect,
+        h: CELL,
+    })
+}
+
 /// The left upper corner of an item and its size, in parts of the width and of the height of the game.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Area {
@@ -283,6 +301,19 @@ pub fn needs_quad(items: &[Cells]) -> bool {
 mod tests {
     use super::*;
     use crate::fixtures::{self, Image};
+
+    #[test]
+    fn finds_the_cells_of_the_inventory() {
+        // The lines of the grid in a game of 3840 x 2160: from 2544 and 1178 on, every 105.2 pixels
+        let cell = |x: f64, y: f64| inventory_cell(x / 3840.0, y / 2160.0, 16.0 / 9.0).map(|a| ((a.x * 3840.0).round(), (a.y * 2160.0).round()));
+        assert_eq!(cell(2560.0, 1200.0), Some((2544.0, 1178.0)));
+        assert_eq!(cell(2660.0, 1300.0), Some((2649.0, 1283.0)));
+        assert_eq!(cell(3800.0, 1690.0), Some((3701.0, 1599.0)));
+        assert_eq!([cell(2500.0, 1200.0), cell(3000.0, 1100.0), cell(3000.0, 1720.0), cell(3820.0, 1200.0)], [None; 4]);
+        // The same at the right edge of a wider game, and beside the black bars of the widest
+        assert!((inventory_cell(0.99, 0.6, 21.0 / 9.0).unwrap().x - 0.963).abs() < 0.01);
+        assert!(inventory_cell(0.99, 0.6, 32.0 / 9.0).is_none() && inventory_cell(0.8, 0.6, 32.0 / 9.0).is_some());
+    }
 
     #[test]
     fn puts_an_outline_on_the_cells() {

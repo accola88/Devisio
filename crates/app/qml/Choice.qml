@@ -27,6 +27,8 @@ ComboBox {
 
     contentItem: Caption {
         leftPadding: 9 * u
+        // The arrow lies there
+        rightPadding: 20 * u
         text: choice.displayText
         verticalAlignment: Text.AlignVCenter
     }

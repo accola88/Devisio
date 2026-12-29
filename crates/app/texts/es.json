@@ -312,7 +312,7 @@
   "n_imported": "Se han importado %1 objetos.",
   "n_bad_build": "Esto no es un código de exportación de Path of Building.",
   "n_site": "No se puede comprobar: %1",
-  "maps_explained": "Así valora Devisio los modificadores de piedra guía. Sé más estricto con lo que tu build no aguante.",
+  "maps_explained": "Apunta a una piedra guía y pulsa la tecla: un marco verde, amarillo o rojo muestra lo peligrosa que es para ti. Abajo eliges lo que tu build no aguanta.",
   "search_mods": "Buscar modificadores",
   "notes_hint": "Notas, se guardan automáticamente",
   "s_text": "Tamaño del texto",
@@ -686,5 +686,8 @@
   "tab_counted": "Añadidas a tu riqueza: %1 monedas",
   "tab_unread": "Sin leer: %1",
   "wealth_tab": "Abre la pestaña de monedas de tu alijo y pulsa %1 para añadir todas las cantidades a tu riqueza de una vez.",
-  "widget_key": "Tecla para mostrarlo y ocultarlo"
+  "widget_key": "Tecla para mostrarlo y ocultarlo",
+  "session_now": "Sesión actual",
+  "session_back": "A la sesión actual",
+  "rating_off": "Volver al valor predeterminado"
 }

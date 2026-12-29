@@ -319,6 +319,9 @@ Item {
             layer.item.tell([Texts.t("tab_counted", event.taken)].concat(unread.length ? [Texts.t("tab_unread", unread.join(", "))] : []).join("\n"));
             break;
         }
+        case "waystones":
+            layer.item.showDangers(event.marks);
+            break;
         case "tags":
             layer.item.show(event);
             break;

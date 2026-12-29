@@ -27,8 +27,9 @@ ColumnLayout {
             Timer { id: later; interval: 250; onTriggered: Qt.openUrlExternally(Texts.fileUrl(tab.host.pictures.folder)) }
         }
         ActionButton { quiet: true; text: Texts.t("look_again"); onClicked: tab.host.request({ kind: "pictures" }) }
-        Item { Layout.fillWidth: true }
-        Caption { text: Texts.t("s_picture_key"); color: Theme.dim; size: 14 }
+    }
+    SettingRow {
+        text: Texts.t("s_picture_key")
         HotkeyInput { implicitWidth: 130 * tab.u; value: tab.settings.key || "–"; onEdited: value => tab.change("key", value) }
         ActionButton { quiet: true; visible: tab.settings.key !== ""; text: "✕"; Accessible.name: Texts.t("remove"); onClicked: tab.change("key", "") }
     }

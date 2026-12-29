@@ -8,6 +8,7 @@ mod pages;
 mod spots;
 mod tags;
 mod things;
+mod waystones;
 
 pub use tags::CheckedItem;
 
@@ -25,6 +26,7 @@ use guides::{GuideView, Guides};
 use spots::{Spots, SpotsView};
 use pages::Pages;
 use tags::{Checked, Sight, TagView, Tags, Value};
+use waystones::{DangerMark, Waystone};
 use things::{AnointView, FittedView, Related, ReworkChoices, ReworkedView, ThingView};
 use devisio_core::pricing::{apply, filter_view, find, price_in, read_options, read_sellers, reliability_name, FilterEdit, FilterView, Options, Price, Results};
 use devisio_core::compare::{compare, Difference};
@@ -109,6 +111,8 @@ pub enum Request {
     AddLoot { name: String, value: f64 },
     UndoLoot,
     EndSession,
+    /// Shows a session that is over, by its start, or the current one again.
+    OpenSession { started: Option<u64> },
     /// How the user plays from now on, or empty.
     SetStrategy { name: String },
     /// How many of a currency the user has, by its English name.
@@ -196,6 +200,8 @@ pub enum Event<'a> {
     /// New prices of the exchange for the item that is shown.
     Insight { insight: Box<Insight> },
     Map(Box<MapView>),
+    /// How dangerous the checked waystones in sight are, with their places.
+    Waystones { marks: Vec<DangerMark> },
     /// The text that was copied is no item Devisio knows.
     BadItem { problem: &'static str, detail: String, cursor: Option<Cursor> },
     Searching,
@@ -459,6 +465,8 @@ struct Engine {
     /// None while Devisio is switched off.
     /// The waystone that was checked last for its dangers.
     map: Option<(Item, Cursor)>,
+    /// The checked waystones that still lie where they were.
+    waystones: Vec<Waystone>,
     link: Option<Link>,
     current: Option<(Item, Vec<StatFilter>)>,
     /// The current item without the changes the user tries out.
@@ -581,6 +589,7 @@ impl Engine {
             leagues_at: 0,
             client,
             map: None,
+            waystones: Vec::new(),
             link,
             current: None,
             original: None,
@@ -886,6 +895,7 @@ impl Engine {
                 }
             }
             Request::Companion => {
+                self.journal.open_session(None);
                 self.show_market();
                 self.show_journal();
                 self.show_stash();
@@ -924,11 +934,16 @@ impl Engine {
                 self.show_journal();
             }
             Request::EndSession => {
-                self.journal.end_session();
+                let over = self.journal.end_session();
+                self.journal.open_session(over);
                 // The tabs were read in this session already, so what is there now is the start of the next one
                 if self.stash_start.is_some() {
                     self.note_stash();
                 }
+                self.show_journal();
+            }
+            Request::OpenSession { started } => {
+                self.journal.open_session(started);
                 self.show_journal();
             }
             Request::Hold { counts } => self.hold(counts),
@@ -1196,6 +1211,7 @@ impl Engine {
     }
 
     fn hide_marks(&mut self) {
+        self.hide_waystones();
         self.hide_tags();
         if self.stash.shown.take().is_some() {
             (self.emit)(Event::Marks(self.stash.marks(0.0, None)));
@@ -1341,13 +1357,7 @@ impl Engine {
         });
         let data = by_language(&self.config.language);
         let rating = |id: &'static str| {
-            let stat = data.stat_by_ref(id, None);
-            // On waystones the player always gets less, never more
-            let matcher = stat.as_ref().and_then(|s| {
-                let less = s.matchers.iter().find(|m| m.negate && id.contains("% more"));
-                less.or(s.matchers.first())
-            });
-            RatingView { id, text: matcher.map_or(id, |m| &m.string).to_owned(), usual: danger::usual(id) }
+            RatingView { id, text: danger::text(data, id), usual: danger::usual(id) }
         };
         (self.emit)(Event::Market(Box::new(MarketView {
             league: self.exchange_league.clone(),
@@ -1524,7 +1534,10 @@ impl Engine {
                 self.hide_marks();
                 (self.emit)(Event::Game { connected: false, link: String::new() });
             }
-            GameEvent::Touched(touch) => self.touched(touch),
+            GameEvent::Touched(touch) => {
+                self.touched_waystones(touch);
+                self.touched(touch);
+            }
             GameEvent::Item(copied) => {
                 self.watch(Watch::All);
                 let (width, height) = copied.size;
@@ -1536,6 +1549,9 @@ impl Engine {
                 self.checked(&copied.text, cursor);
                 if !self.price_spot(&copied.text, cursor) {
                     self.price_check(&copied.text, Some(cursor));
+                    if let Some(item) = self.original.clone().filter(|_| self.is_on("maps")) {
+                        self.mark_waystone(item, cursor);
+                    }
                 }
             }
             GameEvent::NothingCopied if self.spots.as_ref().is_some_and(Spots::is_ritual) => self.show_spots(Some("nothing_copied")),
@@ -1613,20 +1629,6 @@ impl Engine {
         self.next_number();
         (self.current, self.original, self.subject, self.worth, self.found) = (None, None, None, None, None);
         self.counted = None;
-    }
-
-    /// Tells how dangerous the waystone is. Returns false for anything else, which can only have a price.
-    fn check_map(&mut self, text: &str, cursor: Cursor) -> bool {
-        self.map = parse(text, &self.lists).ok().filter(|item| danger(item, &BTreeMap::new()).is_some()).map(|item| (item, cursor));
-        self.show_map(true);
-        self.map.is_some()
-    }
-
-    fn show_map(&self, is_new: bool) {
-        let Some((map, cursor)) = &self.map else { return };
-        let Some(danger) = danger(map, &self.config.map_ratings) else { return };
-        let props = map.map_props.iter().map(|p| p.line.clone()).collect();
-        (self.emit)(Event::Map(Box::new(MapView { name: map.name.clone(), tier: map.map_tier, props, unknown: map.unknown.clone(), danger, cursor: *cursor, is_new })));
     }
 
     fn price_check(&mut self, text: &str, cursor: Option<Cursor>) {
@@ -1879,6 +1881,7 @@ impl Engine {
         let old = std::mem::replace(&mut self.config, config);
         if old.map_ratings != self.config.map_ratings {
             self.show_map(false);
+            self.show_waystones();
         }
         if let Some(link) = self.link.as_ref().filter(|_| old.stash.wheel != self.config.stash.wheel) {
             link.set_wheel(self.config.stash.wheel);

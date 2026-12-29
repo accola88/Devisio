@@ -312,7 +312,7 @@
   "n_imported": "已匯入 %1 件物品。",
   "n_bad_build": "這不是 Path of Building 的匯出代碼。",
   "n_site": "無法檢查：%1",
-  "maps_explained": "這是 Devisio 對換界石詞綴的評級。你的流派承受不了的，請評得嚴一點。",
+  "maps_explained": "將滑鼠移到換界石上並按下按鍵：綠、黃、紅框顯示它對你有多危險。在下方設定你的流派無法承受的詞綴。",
   "search_mods": "搜尋詞綴",
   "notes_hint": "筆記，自動儲存",
   "s_text": "文字大小",
@@ -686,5 +686,8 @@
   "tab_counted": "已加入財富：%1 種通貨",
   "tab_unread": "未能讀取：%1",
   "wealth_tab": "打開倉庫的通貨頁並按 %1，即可一次將所有數量加入財富。",
-  "widget_key": "顯示與隱藏的快捷鍵"
+  "widget_key": "顯示與隱藏的快捷鍵",
+  "session_now": "目前的場次",
+  "session_back": "回到目前的場次",
+  "rating_off": "恢復預設"
 }

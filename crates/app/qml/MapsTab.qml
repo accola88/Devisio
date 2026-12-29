@@ -8,6 +8,12 @@ ColumnLayout {
     readonly property real u: host.u
     readonly property var own: host.config.map_ratings
     property string part: "danger"
+    /// Empty for the usual rating.
+    function rate(id: string, value: string) {
+        const ratings = Object.assign({}, own);
+        delete ratings[id];
+        host.changed("map_ratings", value ? Object.assign(ratings, { [id]: value }) : ratings);
+    }
     spacing: 8 * u
 
     Choice {
@@ -59,14 +65,34 @@ ColumnLayout {
             height: Math.max(36 * tab.u, text.implicitHeight + 6 * tab.u)
             spacing: 10 * tab.u
             Caption { id: text; Layout.fillWidth: true; Layout.leftMargin: 8 * tab.u; wrapMode: Text.Wrap; text: row.modelData.text; color: Theme.rating(tab.own[row.modelData.id] ?? row.modelData.usual); size: 14 }
-            Choice {
-                implicitWidth: 190 * tab.u
-                model: [{ value: "", text: Texts.t("usual", Texts.t(row.modelData.usual)) }].concat(["fine", "careful", "avoid"].map(v => ({ value: v, text: Texts.t(v) })))
-                value: tab.own[row.modelData.id] ?? ""
-                onEdited: value => {
-                    const ratings = Object.assign({}, tab.own);
-                    delete ratings[row.modelData.id];
-                    tab.host.changed("map_ratings", value ? Object.assign(ratings, { [row.modelData.id]: value }) : ratings);
+            RowLayout {
+                spacing: 0
+                Repeater {
+                    model: ["fine", "careful", "avoid"]
+                    Rectangle {
+                        id: step
+                        required property string modelData
+                        readonly property bool isOwn: tab.own[row.modelData.id] === modelData
+                        readonly property bool isUsual: !(row.modelData.id in tab.own) && row.modelData.usual === modelData
+                        readonly property color shade: ({ fine: Theme.good, careful: Theme.warn, avoid: Theme.bad })[modelData]
+                        implicitWidth: 34 * tab.u
+                        implicitHeight: 26 * tab.u
+                        color: isOwn ? shade : over.hovered ? Theme.pointed : "transparent"
+                        border { width: 1; color: isOwn || isUsual ? shade : Theme.edge }
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: Texts.t(modelData)
+                        Accessible.checked: isOwn || isUsual
+                        HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: tab.rate(row.modelData.id, step.isOwn ? "" : step.modelData) }
+                        Hint { visible: over.hovered; text: step.isOwn ? Texts.t("rating_off") : step.isUsual ? Texts.t("usual", Texts.t(step.modelData)) : Texts.t(step.modelData) }
+                        Text {
+                            anchors.centerIn: parent
+                            text: ({ fine: "✓", careful: "!", avoid: "✕" })[step.modelData]
+                            textFormat: Text.PlainText
+                            color: step.isOwn ? Theme.ground : step.isUsual ? step.shade : Theme.dim
+                            font { bold: true; pixelSize: 14 * tab.u * Theme.textSize }
+                        }
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 //! How dangerous a waystone is. The weights are a judgement, and the user can overrule each modifier.
 
+use crate::data::GameData;
 use crate::item::Item;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -75,6 +76,13 @@ pub fn known() -> impl Iterator<Item = &'static str> {
     WEIGHTS.iter().map(|w| w.0)
 }
 
+/// The modifier in a language. On waystones the player always gets less, never more.
+pub fn text(data: &GameData, refs: &str) -> String {
+    let stat = data.stat_by_ref(refs, None);
+    let matcher = stat.as_ref().and_then(|s| s.matchers.iter().find(|m| m.negate && refs.starts_with("Players ")).or(s.matchers.first()));
+    matcher.map_or(refs, |m| &m.string).to_owned()
+}
+
 /// What a modifier counts as at a usual roll, without a rating of the user.
 pub fn usual(refs: &str) -> Rating {
     match WEIGHTS.iter().find(|w| w.0 == refs) {
@@ -140,6 +148,15 @@ mod tests {
         for (name, ..) in WEIGHTS {
             assert!(crate::data::english().stat_by_ref(name, None).is_some(), "{name}");
         }
+    }
+
+    #[test]
+    fn a_player_never_gets_more() {
+        let texts: Vec<String> = known().map(|refs| text(crate::data::english(), refs)).collect();
+        let good = |t: &&String| t.starts_with("Players ") && ["% more", "% increased"].iter().any(|word| t.contains(word));
+        assert_eq!(texts.iter().find(good), None);
+        let german = text(crate::data::by_language("de"), "Players have #% less Recovery Rate of Life and Energy Shield");
+        assert!(german.contains("weniger"), "{german}");
     }
 
     #[test]

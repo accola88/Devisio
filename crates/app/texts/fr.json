@@ -312,7 +312,7 @@
   "n_imported": "%1 objets importés.",
   "n_bad_build": "Ce n'est pas un code d'export de Path of Building.",
   "n_site": "Vérification impossible : %1",
-  "maps_explained": "Voici comment Devisio évalue les modificateurs des Pierres de téléportation. Notez plus sévèrement ce que votre build ne supporte pas.",
+  "maps_explained": "Pointez une Pierre de téléportation et appuyez sur la touche : un cadre vert, jaune ou rouge montre à quel point elle est dangereuse pour vous. Choisissez plus bas ce que votre build ne supporte pas.",
   "search_mods": "Chercher un modificateur",
   "notes_hint": "Notes, enregistrées automatiquement",
   "s_text": "Taille du texte",
@@ -686,5 +686,8 @@
   "tab_counted": "Ajoutées à votre fortune : %1 monnaies",
   "tab_unread": "Non lues : %1",
   "wealth_tab": "Ouvrez l’onglet de monnaies de votre coffre et appuyez sur %1 pour ajouter toutes les quantités à votre fortune en une fois.",
-  "widget_key": "Touche pour l’afficher et le masquer"
+  "widget_key": "Touche pour l’afficher et le masquer",
+  "session_now": "Session en cours",
+  "session_back": "Vers la session en cours",
+  "rating_off": "Revenir à la valeur par défaut"
 }

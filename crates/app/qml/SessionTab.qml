@@ -8,7 +8,10 @@ ColumnLayout {
     /// Over the game, where nobody writes.
     property bool plain: false
     readonly property real u: host.u
-    readonly property var session: host.journal.session
+    /// The one that runs, or one that is over and that the user opened. The widget always shows the running one.
+    readonly property var session: (plain ? null : host.journal.opened) ?? host.journal.session
+    readonly property bool isOver: session !== host.journal.session
+    function open(started: var) { host.request({ kind: "open_session", started: started }); }
     function worth(value: var): string { return value === null ? "–" : Texts.price(Texts.inDivines(value, host.market.divine)); }
     /// The seconds since the numbers came, while the player is somewhere in the game.
     property real passed: 0
@@ -49,7 +52,14 @@ ColumnLayout {
         visible: tab.host.config.read_log
         spacing: 8 * tab.u
         Caption { text: Texts.clock(tab.seconds); size: 22; font.bold: true; color: Theme.bright }
-        Caption { Layout.fillWidth: true; visible: tab.session.started > 0; text: Texts.t("session_since", Texts.moment(tab.session.started)); size: 13; color: Theme.dim }
+        Caption { Layout.fillWidth: true; text: tab.session.started > 0 && !tab.isOver ? Texts.t("session_since", Texts.moment(tab.session.started)) : ""; size: 13; color: Theme.dim }
+        Choice {
+            visible: !tab.plain && tab.host.journal.past.length > 0
+            implicitWidth: 230 * tab.u
+            model: [{ value: 0, text: Texts.t("session_now") }].concat(tab.host.journal.past.map(p => ({ value: p.started, text: Texts.moment(p.started) })))
+            value: tab.isOver ? tab.session.started : 0
+            onEdited: value => tab.open(value || null)
+        }
     }
     TimeBar { visible: tab.host.config.read_log; Layout.fillWidth: true; times: tab.times; running: tab.session.running ?? "" }
 
@@ -92,7 +102,7 @@ ColumnLayout {
         }
     }
     Fold {
-        visible: !tab.plain
+        visible: !tab.plain && !tab.isOver
         text: Texts.t("session_enter")
         summary: open ? "" : tab.host.journal.strategy
         RowLayout {
@@ -132,9 +142,9 @@ ColumnLayout {
     Rows {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        hint: Texts.t("session_empty")
+        hint: tab.isOver ? "" : Texts.t("session_empty")
         model: {
-            const line = (left, middle, right, shade) => ({ left: left, middle: middle, right: right, shade: shade ?? Theme.text });
+            const line = (left, middle, right, shade, session) => ({ left: left, middle: middle, right: right, shade: shade ?? Theme.text, session: session ?? 0 });
             const rows = [];
             const part = (title, lines) => { if (lines.length) rows.push({ title: title }, ...lines); };
             part(Texts.t("map_history"), tab.session.runs.slice(0, 100).map(r => line(
@@ -143,7 +153,8 @@ ColumnLayout {
                 r.loot ? tab.worth(r.loot) : "–", r.loot > 0 ? Theme.bright : r.loot < 0 ? Theme.bad : Theme.dim)));
             part(Texts.t("loot"), tab.session.entries.slice(0, 100).map(l => line((l.count > 1 ? l.count + "× " : "") + l.name, l.map, tab.worth(l.value), l.value < 0 ? Theme.bad : Theme.bright)));
             part(Texts.t("by_map"), tab.session.by_map.map(m => line(m.name, m.runs + "×  ·  ⌀ " + Texts.number(m.minutes) + " " + Texts.t("u_minutes"), "⌀ " + tab.worth(m.loot))));
-            part(Texts.t("past"), tab.host.journal.past.map(p => line(Texts.moment(p.started) + (p.best ? "  ·  " + p.best : ""), (p.seconds === null ? "" : Texts.duration(p.seconds) + "  ·  ") + Texts.t("past_counts", [p.maps, p.deaths]), tab.worth(p.loot))));
+            if (!tab.isOver)
+                part(Texts.t("past"), tab.host.journal.past.map(p => line(Texts.moment(p.started) + (p.best ? "  ·  " + p.best : ""), (p.seconds === null ? "" : Texts.duration(p.seconds) + "  ·  ") + Texts.t("past_counts", [p.maps, p.deaths]), tab.worth(p.loot), Theme.text, p.started)));
             return rows;
         }
         delegate: Item {
@@ -152,6 +163,10 @@ ColumnLayout {
             required property int index
             width: ListView.view.width - 8 * tab.u
             height: (modelData.title ? 34 : 24) * tab.u
+            readonly property bool opens: !tab.plain && !!modelData.session
+            Rectangle { anchors.fill: parent; visible: row.opens && over.hovered; color: Theme.pointed }
+            HoverHandler { id: over; enabled: row.opens; cursorShape: Qt.PointingHandCursor }
+            TapHandler { enabled: row.opens; onTapped: tab.open(row.modelData.session) }
             Caption { anchors.bottom: parent.bottom; anchors.bottomMargin: 3 * tab.u; visible: !!row.modelData.title; text: row.modelData.title ?? ""; font.family: Theme.title; color: Theme.bright }
             RowLayout {
                 visible: !row.modelData.title
@@ -163,9 +178,11 @@ ColumnLayout {
             }
         }
     }
+    ActionButton { visible: tab.isOver; text: Texts.t("session_back"); onClicked: tab.open(null) }
     RowLayout {
+        visible: !tab.isOver
         ActionButton { quiet: true; text: Texts.t("undo_loot"); enabled: tab.session.entries.length > 0; onClicked: tab.host.request({ kind: "undo_loot" }) }
         Item { Layout.fillWidth: true }
-        ActionButton { text: Texts.t("end_session"); enabled: tab.session.maps > 0 || tab.session.entries.length > 0; onClicked: tab.host.request({ kind: "end_session" }) }
+        ActionButton { text: Texts.t("end_session"); enabled: tab.seconds > 0 || tab.session.maps > 0 || tab.session.entries.length > 0; onClicked: tab.host.request({ kind: "end_session" }) }
     }
 }

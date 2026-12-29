@@ -35,7 +35,8 @@ The pictures show test data.
   result before you spend anything.
 - Lists which uniques an unidentified one can be, and what comes from the same source as an item, with prices.
 - Finds the price of anything by its name, without having the item. For anointments it shows the three liquids in their order.
-- Checks a waystone for dangers with its own key, by ratings you can change with a click.
+- Checks a waystone for dangers with its own key, by ratings you can change with a click. A green, yellow or red frame stays
+  on each checked waystone in your inventory or stash until you move it.
 - Tells your share of the experience in each area and has a stopwatch, both on request as a small line over the game.
 - Adds up the resistances, attributes and life of all your gear, shows what is missing, and what would change with a new item.
   With a build from Path of Building it counts the passive tree too, and the search for upgrades keeps to your budget.
@@ -50,7 +51,8 @@ The pictures show test data.
 - Types your own search texts into the stash and your chat commands, such as `/hideout`, into the chat: one key, one text.
 - Changes the tab of the stash with Ctrl and the mouse wheel anywhere on the screen.
 - Shows your session: the time in maps, towns, trials and the hideout, maps per hour, deaths, loot, and what your sale tabs
-  gained. The game writes no gold and no experience for a map into its log, so Devisio does not show them.
+  gained. The game writes no gold and no experience for a map into its log, so Devisio does not show them. Past
+  sessions open with a click.
 - Takes over settings from Exiled Exchange 2 and Kalandra.
 - An overview window with market, search, stash, sales, watch list, session, wealth, gear, loot by area, strategies,
   the campaign, your own pictures, search texts, notes, widgets that stay open over the game,

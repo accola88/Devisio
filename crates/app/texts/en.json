@@ -312,7 +312,7 @@
   "n_imported": "Imported %1 items.",
   "n_bad_build": "This is not an export code from Path of Building.",
   "n_site": "Cannot check: %1",
-  "maps_explained": "This is how Devisio rates waystone modifiers. Rate stricter what your build cannot take.",
+  "maps_explained": "Point at a waystone and press the key: a green, yellow or red frame shows how dangerous it is for you. Below you choose what your build cannot take.",
   "search_mods": "Search modifiers",
   "notes_hint": "Notes, saved automatically",
   "s_text": "Text size",
@@ -686,5 +686,8 @@
   "tab_counted": "Added to your wealth: %1 currencies",
   "tab_unread": "Not read: %1",
   "wealth_tab": "Open the currency tab of your stash and press %1 to add all amounts to your wealth at once.",
-  "widget_key": "Key to show and hide it"
+  "widget_key": "Key to show and hide it",
+  "session_now": "Current session",
+  "session_back": "To the current session",
+  "rating_off": "Back to the default"
 }

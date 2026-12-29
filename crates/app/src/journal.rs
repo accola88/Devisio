@@ -35,6 +35,8 @@ const SHORTEST_FIGHT: u64 = 10;
 const LEAST_TIME: u64 = 600;
 /// Past sessions the interface shows.
 const SESSIONS: usize = 30;
+/// A shorter session without maps and loot is not worth keeping, in seconds.
+const SHORTEST_SESSION: u64 = 60;
 /// Sales the interface shows.
 const SHOWN_SALES: usize = 500;
 
@@ -118,6 +120,8 @@ pub struct JournalView<'a> {
     watched: &'a [Watched],
     gear: &'a Gear,
     session: SessionView<'a>,
+    /// A session that is over, which the user looks at.
+    opened: Option<SessionView<'a>>,
     past: Vec<PastView>,
     yields: Vec<Yield>,
     atlas: Atlas,
@@ -141,6 +145,9 @@ struct SessionView<'a> {
     /// Where the time runs now. `None` while the game is closed.
     running: Option<Kind>,
     maps: usize,
+    /// How many of them count for the averages.
+    #[serde(skip)]
+    whole: usize,
     maps_per_hour: Option<f64>,
     /// The average of the maps that are over, in seconds.
     map_seconds: Option<f64>,
@@ -183,6 +190,46 @@ struct PastView {
     deaths: u32,
     loot: f64,
     best: Option<String>,
+}
+
+/// Too short a time says nothing.
+fn per_hour(amount: f64, seconds: u64) -> Option<f64> {
+    (seconds >= LEAST_TIME).then(|| amount / seconds as f64 * 3600.0)
+}
+
+impl<'a> SessionView<'a> {
+    /// What each session has, with the newest maps and loot first.
+    fn of(started: u64, times: Times, runs: Vec<&'a Run>, current: Option<&'a Run>, entries: Vec<&'a Loot>) -> Self {
+        let whole: Vec<u64> = runs.iter().map(|r| r.seconds).filter(|s| *s >= SHORTEST_MAP).collect();
+        let per_map = |amount: f64| (!whole.is_empty()).then(|| amount / whole.len() as f64);
+        let loot = entries.iter().map(|l| l.value).sum::<f64>();
+        let seconds = times.total();
+        let oldest_first: Vec<Run> = runs.iter().rev().map(|r| (*r).clone()).collect();
+        Self {
+            started,
+            seconds,
+            times,
+            running: None,
+            maps: runs.len() + usize::from(current.is_some()),
+            whole: whole.len(),
+            maps_per_hour: per_hour(whole.len() as f64, seconds).filter(|_| !whole.is_empty()),
+            map_seconds: per_map(whole.iter().sum::<u64>() as f64),
+            loot_per_map: per_map(loot),
+            stash: None,
+            deaths: runs.iter().copied().chain(current).map(|r| r.deaths).sum(),
+            loot,
+            per_hour: per_hour(loot, seconds),
+            by_map: by_map(&oldest_first),
+            runs,
+            current,
+            entries,
+            character: None,
+            characters: Vec::new(),
+            experience: None,
+            place: None,
+            table: Vec::new(),
+        }
+    }
 }
 
 /// Leaves out entries that the user took back, together with the entries that say so.
@@ -250,6 +297,8 @@ pub struct Journal {
     session: u64,
     clock: Clock,
     ended: Vec<Ended>,
+    /// One that is over, while the user looks at it.
+    opened: Option<u64>,
     /// When the game was closed.
     closed: Option<Instant>,
     /// When the last new line of the log came.
@@ -275,6 +324,7 @@ impl Journal {
             session: 0,
             clock: Clock::default(),
             ended: store.list(SESSION_TIMES),
+            opened: None,
             closed: None,
             heard: None,
             store,
@@ -431,16 +481,22 @@ impl Journal {
         self.closed.get_or_insert(at);
     }
 
-    /// Writes down the time of a session with maps or loot.
-    fn end_times(&mut self) {
-        let has = |session: u64| session != 0 && session == self.session;
-        let ended = Ended { session: self.session, times: self.clock.times(Instant::now()) };
-        if ended.times.total() > 0 && (self.runs.iter().any(|r| has(r.session)) || self.loot.iter().any(|l| has(l.session))) {
+    /// Writes down the time of a session with maps or loot, or of one that was longer than a look into the game. Returns the
+    /// session if there is something to look at.
+    fn end_times(&mut self) -> Option<u64> {
+        let session = std::mem::take(&mut self.session);
+        let ended = Ended { session, times: self.clock.times(Instant::now()) };
+        self.clock.reset(Instant::now());
+        if session == 0 {
+            return None;
+        }
+        let has_more = self.runs.iter().any(|r| r.session == session) || self.loot.iter().any(|l| l.session == session);
+        let seconds = ended.times.total();
+        if seconds >= SHORTEST_SESSION || has_more && seconds > 0 {
             Self::keep(self.store.append(SESSION_TIMES, &ended));
             self.ended.push(ended);
         }
-        self.session = 0;
-        self.clock.reset(Instant::now());
+        (seconds >= SHORTEST_SESSION || has_more).then_some(session)
     }
 
     /// Devisio ends, and the open map is only in memory.
@@ -452,14 +508,31 @@ impl Journal {
         self.end_times();
     }
 
-    /// The next session starts at once while the game is open.
-    pub fn end_session(&mut self) {
+    /// The next session starts at once while the game is open. Returns the one that is over, if it had anything to show.
+    pub fn end_session(&mut self) -> Option<u64> {
         let run = self.tracker.finish();
         self.end_run(run);
-        self.end_times();
+        let over = self.end_times();
         if self.clock.running().is_some() {
             self.begin();
         }
+        over
+    }
+
+    /// Shows a session that is over, or the current one again.
+    pub fn open_session(&mut self, session: Option<u64>) {
+        self.opened = session;
+    }
+
+    /// What a session that is over had.
+    fn past_session(&self, session: u64) -> Option<SessionView<'_>> {
+        let runs: Vec<&Run> = self.runs.iter().rev().filter(|r| r.session == session).collect();
+        let entries: Vec<&Loot> = self.loot.iter().rev().filter(|l| l.session == session).collect();
+        let times = self.ended.iter().find(|e| e.session == session).map(|e| e.times);
+        if session == self.session || runs.is_empty() && entries.is_empty() && times.is_none() {
+            return None;
+        }
+        Some(SessionView::of(session, times.unwrap_or_default(), runs, None, entries))
     }
 
     /// `value` is what all of them are worth, and below 0 for what the user spent.
@@ -521,17 +594,13 @@ impl Journal {
 
     pub fn view<'a>(&'a self, wealth: WealthView<'a>, stash: Option<StashWorth>, language: &str) -> JournalView<'a> {
         let is_now = |session: u64| self.session != 0 && session == self.session;
-        let runs: Vec<Run> = self.runs.iter().filter(|r| is_now(r.session)).cloned().collect();
-        let whole: Vec<f64> = runs.iter().filter(|r| r.seconds >= SHORTEST_MAP).map(|r| r.seconds as f64).collect();
         let entries: Vec<&Loot> = self.loot.iter().rev().filter(|l| is_now(l.session)).collect();
+        let runs: Vec<&Run> = self.runs.iter().rev().filter(|r| is_now(r.session)).collect();
         let current = self.tracker.current.as_ref();
-        let loot = entries.iter().map(|l| l.value).sum::<f64>();
-        let times = self.clock.times(Instant::now());
-        let seconds = times.total();
-        let per_hour = |amount: f64| (seconds >= LEAST_TIME).then(|| amount / seconds as f64 * 3600.0);
-        let per_map = |amount: f64| (!whole.is_empty()).then(|| amount / whole.len() as f64);
+        let session = SessionView::of(self.session, self.clock.times(Instant::now()), runs, current, entries);
         let character = self.tracker.character();
         let mut starts: Vec<u64> = self.runs.iter().map(|r| r.session).chain(self.loot.iter().map(|l| l.session)).collect();
+        starts.extend(self.ended.iter().map(|e| e.session));
         starts.sort_unstable();
         starts.dedup();
         let past = starts.iter().rev().filter(|s| !is_now(**s)).take(SESSIONS).map(|start| {
@@ -551,25 +620,12 @@ impl Journal {
             watched: &self.watched,
             gear: &self.gear,
             session: SessionView {
-                started: self.session,
-                seconds,
-                times,
                 running: self.clock.running(),
-                maps: runs.len() + usize::from(current.is_some()),
-                maps_per_hour: per_hour(whole.len() as f64).filter(|_| !whole.is_empty()),
-                map_seconds: per_map(whole.iter().sum()),
-                loot_per_map: per_map(loot),
                 stash: stash.map(|worth| {
                     let gain = worth.start.map(|start| worth.now - start + self.sold());
-                    StashGain { value: worth.now, gain, per_hour: gain.and_then(per_hour), per_map: gain.and_then(per_map) }
+                    let per_map = gain.filter(|_| session.whole > 0).map(|gain| gain / session.whole as f64);
+                    StashGain { value: worth.now, gain, per_hour: gain.and_then(|gain| per_hour(gain, session.seconds)), per_map }
                 }),
-                runs: self.runs.iter().rev().filter(|r| is_now(r.session)).collect(),
-                deaths: runs.iter().chain(current).map(|r| r.deaths).sum(),
-                loot,
-                per_hour: per_hour(loot),
-                by_map: by_map(&runs),
-                current,
-                entries,
                 character,
                 characters: self.tracker.characters(),
                 experience: current.zip(character).map(|(run, (_, level))| experience(level, run.level)),
@@ -582,7 +638,9 @@ impl Journal {
                     let first = own.saturating_sub(5).max(1);
                     (first..first + 24).map(|area| (area, experience(own, area))).collect()
                 }),
+                ..session
             },
+            opened: self.opened.and_then(|session| self.past_session(session)),
             past: past.collect(),
             yields: yields(&self.runs),
             atlas: atlas(&self.runs, self.visits.iter().chain(self.arena.current()), language),
@@ -630,6 +688,30 @@ mod tests {
     }
 
     #[test]
+    fn ends_a_session_without_maps() {
+        let folder = std::env::temp_dir().join(format!("devisio-journal-end-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut journal = Journal::new(Store::new(folder.clone()));
+        let area = |minute: u32, id: &str| format!("2026/12/27 22:{minute:02}:00 1 2caa061b [DEBUG Client 328] Generating level 12 area \"{id}\" with seed 5");
+        journal.game_opened();
+        journal.read_log(&[area(0, "G1_4")], true);
+        assert_eq!(journal.end_session(), None, "nothing happened yet");
+        let first = journal.session();
+        // Five minutes in the campaign
+        journal.clock.close(Instant::now() + Duration::from_secs(300));
+        assert_eq!(journal.end_session(), Some(first));
+        journal.open_session(Some(first));
+        let view = journal.view(wealth(&journal), None, "en");
+        assert_eq!((view.session.seconds, view.session.maps), (0, 0), "the next one starts at zero");
+        assert_eq!((view.past.len(), view.past[0].seconds, view.past[0].maps), (1, Some(300), 0));
+        let opened = view.opened.unwrap();
+        assert_eq!((opened.started, opened.seconds, opened.times.world, opened.running), (first, 300, 300, None));
+        journal.open_session(None);
+        assert!(journal.view(wealth(&journal), None, "en").opened.is_none());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn keeps_a_session() {
         let folder = std::env::temp_dir().join(format!("devisio-journal-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
@@ -664,7 +746,12 @@ mod tests {
         let strategy = &view.strategies[0];
         assert_eq!((strategy.name.as_str(), strategy.runs, strategy.per_map), ("Breach", 1, Some(300.0)));
 
-        journal.end_session();
+        let over = journal.end_session();
+        journal.open_session(over);
+        let view = journal.view(wealth(&journal), None, "en");
+        let opened = view.opened.unwrap();
+        assert_eq!((opened.maps, opened.loot, opened.map_seconds, opened.entries.len(), opened.runs.len()), (2, 300.0, Some(420.0), 1, 2));
+        assert_eq!((opened.by_map[0].name.as_str(), opened.seconds), ("Savannah", 420));
         journal.wealth.set("Standard", [("Divine Orb".into(), 3)].into(), now());
         journal.save_wealth();
         let again = Journal::new(Store::new(folder.clone()));
