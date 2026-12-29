@@ -14,8 +14,11 @@ pub use sandbox::runtime_folder;
 pub use system::{overlay, system};
 
 use crate::{vdf, Action, Chord, GameEvent, Typing, Watch};
+use rustix::event::{eventfd, EventfdFlags};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Starts Devisio with the desktop, or no longer does. An entry that another program or the user wrote stays.
@@ -60,59 +63,83 @@ pub(crate) enum Command {
 
 /// Changes the running link. The link ends when this is dropped.
 pub struct Link {
+    // Goes first, so that the thread finds it closed when the bell rings for the last time
     commands: Sender<Command>,
+    bell: Bell,
+}
+
+/// Wakes the thread of the link, which sleeps until something happens.
+struct Bell(Arc<OwnedFd>);
+
+impl Bell {
+    fn ring(&self) {
+        let _ = rustix::io::write(&self.0, &1u64.to_ne_bytes());
+    }
+}
+
+impl Drop for Bell {
+    fn drop(&mut self) {
+        self.ring();
+    }
 }
 
 impl Link {
+    fn send(&self, command: Command) {
+        let _ = self.commands.send(command);
+        self.bell.ring();
+    }
+
     pub fn set_hotkeys(&self, hotkeys: Vec<(Action, Chord)>) {
-        let _ = self.commands.send(Command::Hotkeys(hotkeys));
+        self.send(Command::Hotkeys(hotkeys));
     }
 
     /// Tells with `GameEvent::Touched` when the user goes on playing. Prices that lie on something in the game need it,
     /// since the game does not tell when that is gone.
     pub fn watch(&self, what: Watch) {
-        let _ = self.commands.send(Command::Watch(what));
+        self.send(Command::Watch(what));
     }
 
     /// Takes one picture of the game. The rules of Grinding Gear Games allow one for each key press, so nothing but the
     /// hotkey may lead here.
     /// `GameEvent::Picture` brings it.
     pub fn take_picture(&self) {
-        let _ = self.commands.send(Command::Picture);
+        self.send(Command::Picture);
     }
 
     /// Puts a text into the clipboard of the game, where the user can paste it. Without a game nothing happens.
     pub fn copy(&self, text: String) {
-        let _ = self.commands.send(Command::Copy(text));
+        self.send(Command::Copy(text));
     }
 
     /// Types a text into the chat or the search field of the game, for a key or a click of the user. `GameEvent::Typed`
     /// tells whether it worked.
     pub fn type_text(&self, typing: Typing) {
-        let _ = self.commands.send(Command::Type(typing));
+        self.send(Command::Type(typing));
     }
 
     /// Changes the tab of the stash with Ctrl and the wheel, also beside the stash. Each notch presses one arrow key.
     pub fn set_wheel(&self, on: bool) {
-        let _ = self.commands.send(Command::Wheel(on));
+        self.send(Command::Wheel(on));
     }
 }
 
 pub fn start(hotkeys: Vec<(Action, Chord)>, on_event: impl Fn(GameEvent) + Send + 'static) -> Link {
     let (commands, receiver) = channel();
+    let bell = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).expect("the system has room for one more file"));
+    let heard = bell.clone();
     std::thread::Builder::new()
         .name("game-link".into())
-        .spawn(move || run(hotkeys, receiver, &on_event))
+        .spawn(move || run(hotkeys, receiver, &heard, &on_event))
         .expect("the system can start a thread");
-    Link { commands }
+    Link { commands, bell: Bell(bell) }
 }
 
-fn run(mut hotkeys: Vec<(Action, Chord)>, commands: Receiver<Command>, on_event: &dyn Fn(GameEvent)) {
+fn run(mut hotkeys: Vec<(Action, Chord)>, commands: Receiver<Command>, bell: &OwnedFd, on_event: &dyn Fn(GameEvent)) {
     let mut wheel = false;
     loop {
         if let Some(mut game) = displays().iter().find_map(|d| x11::Game::find(d)) {
             on_event(GameEvent::Connected { link: game.describe() });
-            match game.serve(&mut hotkeys, &mut wheel, &commands, on_event) {
+            match game.serve(&mut hotkeys, &mut wheel, &commands, bell, on_event) {
                 x11::End::Stopped => return,
                 x11::End::GameClosed => on_event(GameEvent::Lost),
             }

@@ -409,6 +409,7 @@
   "s_find_none": "Aucun réglage trouvé.",
   "s_more_keys": "Autres touches (seulement si besoin)",
   "key_in_game": "Le jeu utilise aussi %1 : %2. Tant que Devisio a la touche, le jeu ne la reçoit pas.",
+  "key_twice": "%1 est utilisé plusieurs fois : %2. Un seul fonctionne.",
   "p_start": "Premiers pas",
   "start_title": "Comment utiliser Devisio",
   "start_about": "Devisio attend en arrière-plan et trouve le jeu tout seul. Vous pouvez commencer tout de suite.",

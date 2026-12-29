@@ -47,6 +47,9 @@ public:
   /// Gives the keyboard back to the game.
   Q_INVOKABLE void returnKeyboard(QWindow *window) const;
 
+  /// Gives the memory of the window back whenever it closes. It then takes a moment longer to open again.
+  Q_INVOKABLE void freeWhenClosed(QWindow *window);
+
 public slots:
   /// Called by the script in KWin, with the values of `game` as JSON.
   Q_SCRIPTABLE void gameMoved(const QString &json);

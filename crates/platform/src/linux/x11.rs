@@ -4,6 +4,7 @@ use super::{picture, Command};
 use crate::typing::{is_over_stash, Key, Tap};
 use crate::{Action, Chord, Copied, GameEvent, Touch, Typing, Watch};
 use std::cell::Cell;
+use std::os::fd::OwnedFd;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 use x11rb::connection::{Connection, RequestConnection};
@@ -25,7 +26,8 @@ const COPY_TIMEOUT: Duration = Duration::from_millis(700);
 const PASTE_TIMEOUT: Duration = Duration::from_millis(400);
 /// Proton asks for each kind of content on its own. After this long without a question it has all.
 const QUIET: Duration = Duration::from_millis(60);
-/// How often the link looks at the held keys, for `unreported_chord`. Shorter than any real key press.
+/// How often the link looks at the held keys while a hotkey is down, or always where the X server does not tell about
+/// presses. Shorter than any real key press.
 const POLL: Duration = Duration::from_millis(30);
 /// The wait before the second look that confirms the first.
 const CONFIRM: Duration = Duration::from_millis(8);
@@ -71,6 +73,10 @@ pub struct Game {
     watching: Watch,
     /// Change the tab of the stash with Ctrl and the wheel.
     wheel: bool,
+    /// The X server tells about each key and button that goes down, whichever window gets it.
+    tells_presses: bool,
+    /// The size of the game window for which gamescope gave no usable raw picture.
+    refused_raw: Option<(u16, u16)>,
 }
 
 /// Places in the X modifier map.
@@ -190,6 +196,8 @@ impl Game {
             down: None,
             watching: Watch::Off,
             wheel: false,
+            tells_presses: false,
+            refused_raw: None,
         }))
     }
 
@@ -209,10 +217,11 @@ impl Game {
         hotkeys: &mut Vec<(Action, Chord)>,
         wheel: &mut bool,
         commands: &Receiver<Command>,
+        bell: &OwnedFd,
         on_event: &dyn Fn(GameEvent),
     ) -> End {
         self.wheel = *wheel;
-        let end = self.serve_inner(hotkeys, commands, on_event);
+        let end = self.serve_inner(hotkeys, commands, bell, on_event);
         *wheel = self.wheel;
         match end {
             Ok(end) => end,
@@ -223,12 +232,20 @@ impl Game {
         }
     }
 
-    fn serve_inner(&mut self, hotkeys: &mut Vec<(Action, Chord)>, commands: &Receiver<Command>, on_event: &dyn Fn(GameEvent)) -> Result<End> {
+    fn serve_inner(
+        &mut self,
+        hotkeys: &mut Vec<(Action, Chord)>,
+        commands: &Receiver<Command>,
+        bell: &OwnedFd,
+        on_event: &dyn Fn(GameEvent),
+    ) -> Result<End> {
         self.grab(hotkeys, on_event)?;
-        self.listen()?;
         let mut checked = Instant::now();
-        let mut polls_down = 0u32;
+        let mut next = None;
         loop {
+            // Silent before the look at the commands, so that one which comes meanwhile rings again
+            let _ = rustix::io::read(bell, &mut [0; 8]);
+            let mut is_idle = false;
             match commands.try_recv() {
                 Ok(Command::Hotkeys(new)) => {
                     *hotkeys = new;
@@ -237,7 +254,7 @@ impl Game {
                 Ok(Command::Picture) => {
                     let (_, size) = self.cursor()?;
                     let started = Instant::now();
-                    let picture = if self.in_gamescope() { picture::from_gamescope() } else { picture::from_window(&self.conn, self.window) };
+                    let picture = if self.in_gamescope() { picture::from_gamescope(size, &mut self.refused_raw) } else { picture::from_window(&self.conn, self.window) };
                     log::debug!("picture of the game: {picture:?} in {:?}", started.elapsed());
                     on_event(GameEvent::Picture { picture, size });
                 }
@@ -262,9 +279,10 @@ impl Game {
                     self.listen()?;
                 }
                 Err(TryRecvError::Disconnected) => return Ok(End::Stopped),
-                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Empty) => is_idle = true,
             }
-            while let Some(event) = self.conn.poll_for_event()? {
+            let mut is_key_down = false;
+            while let Some(event) = next.take().map_or_else(|| self.conn.poll_for_event(), |event| Ok(Some(event)))? {
                 match event {
                     Event::KeyPress(press) => self.pressed(&press, on_event)?,
                     Event::MappingNotify(_) => {
@@ -288,9 +306,12 @@ impl Game {
                             _ => Touch::Key,
                         }));
                     }
-                    Event::XinputRawKeyPress(key) if self.is_for_game(key.detail)? => {
-                        let is_arrow = [0xff51, 0xff53].iter().any(|s| self.keys.code(*s).map(u32::from) == Some(key.detail));
-                        on_event(GameEvent::Touched(if is_arrow { Touch::Arrow } else { Touch::Key }));
+                    Event::XinputRawKeyPress(key) => {
+                        is_key_down = true;
+                        if self.watching == Watch::All && self.is_for_game(key.detail)? {
+                            let is_arrow = [0xff51, 0xff53].iter().any(|s| self.keys.code(*s).map(u32::from) == Some(key.detail));
+                            on_event(GameEvent::Touched(if is_arrow { Touch::Arrow } else { Touch::Key }));
+                        }
                     }
                     _ => {}
                 }
@@ -298,14 +319,17 @@ impl Game {
             if let Some(code) = self.down {
                 self.down = Some(code).filter(|code| self.held().is_ok_and(|held| held.has(*code)));
             }
-            // Twice in a row, because the keys and the modifiers are read one after the other. A modifier that is
-            // pressed or released in between looks unreported once
-            let unreported = self.unreported_chord()?;
-            polls_down = if unreported.is_some() { polls_down.saturating_add(1) } else { 0 };
-            if let Some((action, code)) = unreported.filter(|_| polls_down == 2) {
-                self.run(action, code, on_event)?;
+            if (is_key_down || !self.tells_presses) && self.down.is_none() {
+                if let Some(first) = self.unreported_chord()? {
+                    // Twice in a row, because the keys and the modifiers are read one after the other. A modifier that is
+                    // pressed or released in between looks unreported once
+                    std::thread::sleep(CONFIRM);
+                    if self.unreported_chord()? == Some(first) {
+                        self.run(first.0, first.1, on_event)?;
+                    }
+                }
             }
-            if checked.elapsed() > ALIVE_EVERY {
+            if checked.elapsed() >= ALIVE_EVERY {
                 checked = Instant::now();
                 if self.conn.get_window_attributes(self.window)?.reply().is_err() {
                     // Proton replaces the window when the game changes its display mode
@@ -315,25 +339,32 @@ impl Game {
                     }
                 }
             }
-            self.wait(if polls_down == 1 { CONFIRM } else { POLL })?;
+            if is_idle {
+                let is_polling = self.down.is_some() || !self.tells_presses;
+                next = self.wait(if is_polling { POLL } else { ALIVE_EVERY.saturating_sub(checked.elapsed()) }, bell)?;
+            }
         }
     }
 
     /// Asks the X server to tell when a key or a mouse button goes down, whichever window gets it.
-    fn listen(&self) -> Result<()> {
+    fn listen(&mut self) -> Result<()> {
         if self.conn.extension_information(xinput::X11_EXTENSION_NAME)?.is_none() {
             log::warn!("the X server {} does not tell when the user goes on playing", self.display);
             return Ok(());
         }
         // Before 2.1 a grab of another program hides these events
         self.conn.xinput_xi_query_version(2, 2)?.reply()?;
-        let mask = match (self.watching, self.wheel) {
-            (Watch::All, _) => XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_BUTTON_PRESS,
-            (Watch::Mouse, _) | (_, true) => XIEventMask::RAW_BUTTON_PRESS,
-            (Watch::Off, false) => XIEventMask::default(),
-        };
+        let mut mask = XIEventMask::default();
+        // `unreported_chord` looks for hotkeys with modifiers
+        if self.watching == Watch::All || self.grabs.iter().any(|(.., held)| *held != KeyButMask::default()) {
+            mask |= XIEventMask::RAW_KEY_PRESS;
+        }
+        if self.watching != Watch::Off || self.wheel {
+            mask |= XIEventMask::RAW_BUTTON_PRESS;
+        }
         let events = xinput::EventMask { deviceid: Device::ALL_MASTER.into(), mask: vec![mask] };
         self.conn.xinput_xi_select_events(self.root, &[events])?.check()?;
+        self.tells_presses = true;
         Ok(())
     }
 
@@ -354,13 +385,17 @@ impl Game {
         wanted.iter().all(|&(bit, place)| mask.contains(bit) == held.any(&self.keys.modifiers[place]))
     }
 
-    /// Sleeps until the X server sends something, such as a hotkey, or the time is over.
-    fn wait(&self, time: Duration) -> Result<()> {
+    /// Sleeps until the X server sends something, such as a hotkey, the bell rings for a command, or the time is over.
+    fn wait(&self, time: Duration, bell: &OwnedFd) -> Result<Option<Event>> {
         use rustix::event::{poll, PollFd, PollFlags};
         self.conn.flush()?;
-        let timeout = time.try_into().expect("a few milliseconds fit");
-        match poll(&mut [PollFd::new(self.conn.stream(), PollFlags::IN)], Some(&timeout)) {
-            Ok(_) | Err(rustix::io::Errno::INTR) => Ok(()),
+        // An event can have come together with an answer, and then the connection has it already
+        if let Some(event) = self.conn.poll_for_event()? {
+            return Ok(Some(event));
+        }
+        let timeout = time.try_into().expect("a few seconds fit");
+        match poll(&mut [PollFd::new(self.conn.stream(), PollFlags::IN), PollFd::new(bell, PollFlags::IN)], Some(&timeout)) {
+            Ok(_) | Err(rustix::io::Errno::INTR) => Ok(None),
             Err(e) => Err(ConnectionError::IoError(e.into()).into()),
         }
     }
@@ -395,8 +430,7 @@ impl Game {
                 on_event(GameEvent::HotkeyTaken(*action));
             }
         }
-        self.conn.flush()?;
-        Ok(())
+        self.listen()
     }
 
     fn pressed(&mut self, press: &KeyPressEvent, on_event: &dyn Fn(GameEvent)) -> Result<()> {

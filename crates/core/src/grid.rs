@@ -332,6 +332,7 @@ mod tests {
                 let image = image.scaled(scale);
                 let grid_of = |other| moved(Grid::of(2000.0, 1125.0, other, Correction::default()), left, top, scale);
                 assert_eq!(find_layout(&image.picture(), grid_of), Some(layout), "at {scale}");
+                assert_eq!(find_layout(&image.as_raw().picture(), grid_of), Some(layout), "raw at {scale}");
             }
         }
     }

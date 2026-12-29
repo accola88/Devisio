@@ -409,6 +409,7 @@
   "s_find_none": "Keine Einstellung gefunden.",
   "s_more_keys": "Weitere Tasten (nur wenn du sie brauchst)",
   "key_in_game": "%1 benutzt auch das Spiel: %2. Solange Devisio die Taste hat, kommt sie dort nicht an.",
+  "key_twice": "%1 ist mehrfach belegt: %2. Nur eins davon geht.",
   "p_start": "Erste Schritte",
   "start_title": "So benutzt du Devisio",
   "start_about": "Devisio wartet im Hintergrund und findet das Spiel von selbst. Du kannst sofort loslegen.",

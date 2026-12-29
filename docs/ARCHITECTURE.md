@@ -75,6 +75,9 @@ reads up to 400 of them, and `app/src/stash.rs` searches one price every 15 seco
 Both use what the site allows for all of Devisio together.
 
 On the hotkey `platform/src/linux/picture.rs` takes one picture: from gamescope with `gamescopectl`, else from the X server.
+gamescope writes a raw picture several times faster than a PNG. That file tells neither its size nor its layout, and it has the
+resolution of the output, not of the game. So `read_raw` only takes one that fits the window of the game exactly, and otherwise a
+PNG follows.
 It only stays in memory, except for the moment gamescope needs to hand it over. `core/src/grid.rs` finds the lines between
 the cells and compares the occupied cells with each tab. Without a picture the settings tell where the grid is. The places,
 thresholds and test pictures come from Kalandra.
@@ -167,7 +170,8 @@ The client keeps the anonymous session that the site gives it in memory, as a br
 Path of Exile 2 runs through Proton as an X11 program. Under gamescope that X server is private, and a Wayland desktop
 does not pass its keys to other programs. Devisio connects to that server itself, so it does not matter how gamescope was
 started, and no permission of the desktop is needed. gamescope's SDL backend sends keys without modifiers. For that case
-the link also polls which keys are held.
+the link looks at the held keys whenever the X server tells that one went down. It sleeps otherwise, until a key, a command or
+the check every two seconds whether the game still runs.
 
 ## What it finds out by itself
 

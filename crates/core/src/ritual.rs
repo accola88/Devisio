@@ -320,6 +320,9 @@ mod tests {
                 assert_eq!(found, items, "{name} at {scale}");
                 let place = Place { controller: name.starts_with("controller"), from_middle: true };
                 assert_eq!(grid, moved(grid_at(VIEW, place), left, top, scale));
+                let (_, raw) = find_with(&image.as_raw().picture(), |place| moved(grid_at(VIEW, place), left, top, scale)).unwrap();
+                let raw: Vec<String> = raw.iter().map(|c| format!("{},{} {}x{}", c.x, c.y, c.w, c.h)).collect();
+                assert_eq!(raw, items, "{name} raw at {scale}");
             }
         }
     }

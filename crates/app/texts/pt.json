@@ -409,6 +409,7 @@
   "s_find_none": "Nenhuma opção encontrada.",
   "s_more_keys": "Mais teclas (só se precisar)",
   "key_in_game": "O jogo também usa %1: %2. Enquanto o Devisio tiver a tecla, o jogo não a recebe.",
+  "key_twice": "%1 é usado mais de uma vez: %2. Só um deles funciona.",
   "p_start": "Primeiros passos",
   "start_title": "Como usar o Devisio",
   "start_about": "O Devisio espera em segundo plano e encontra o jogo sozinho. Você já pode começar.",

@@ -40,6 +40,23 @@ impl Image {
         Picture { width: self.width, height: self.height, rgb: &self.rgb }
     }
 
+    /// The picture as gamescope gives it raw: whole levels, but one colour for each four pixels.
+    pub fn as_raw(&self) -> Self {
+        let color = |x: usize, y: usize| {
+            let at = (y.min(self.height - 1) * self.width + x.min(self.width - 1)) * 3;
+            [0, 1, 2].map(|c| f64::from(self.rgb[at + c]))
+        };
+        let level = |c: [f64; 3]| 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+        let pixel = |x: usize, y: usize| {
+            let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| color(x / 2 * 2 + right, y / 2 * 2 + down));
+            let mean = [0, 1, 2].map(|c| four.iter().map(|p| p[c]).sum::<f64>() / 4.0);
+            let (own, shared) = (level(color(x, y)), level(mean));
+            [0, 1, 2].map(|c| (own + mean[c] - shared).round() as u8)
+        };
+        let rgb = (0..self.height).flat_map(|y| (0..self.width).flat_map(move |x| pixel(x, y))).collect();
+        Self { width: self.width, height: self.height, rgb }
+    }
+
     /// The same picture smaller or larger, without mixing pixels.
     pub fn scaled(&self, scale: f64) -> Self {
         let (width, height) = ((self.width as f64 * scale) as usize, (self.height as f64 * scale) as usize);

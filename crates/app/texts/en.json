@@ -409,6 +409,7 @@
   "s_find_none": "No setting found.",
   "s_more_keys": "More keys (only if you need them)",
   "key_in_game": "The game uses %1 too: %2. While Devisio has the key, the game does not get it.",
+  "key_twice": "%1 is used more than once: %2. Only one of them works.",
   "p_start": "First steps",
   "start_title": "How to use Devisio",
   "start_about": "Devisio waits in the background and finds the game by itself. You can start right away.",

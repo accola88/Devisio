@@ -10,9 +10,14 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QPainter>
+#include <QQuickWindow>
 #include <QScreen>
 #include <QStyleHints>
+#include <QTimer>
 #include <QtQml>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 /// Runs inside KWin and tells where the game is, whenever that changes.
 static const char *const watcher = R"(
@@ -220,6 +225,21 @@ void Desktop::returnKeyboard(QWindow *window) const {
     window->hide();
     window->show();
   }
+}
+
+void Desktop::freeWhenClosed(QWindow *window) {
+  auto *quick = qobject_cast<QQuickWindow *>(window);
+  if (!quick)
+    return;
+  quick->setPersistentGraphics(false);
+  quick->setPersistentSceneGraph(false);
+  connect(quick, &QWindow::visibleChanged, this, [](bool visible) {
+#ifdef __GLIBC__
+    // The memory that the window used is free then, but only this hands it back to the system
+    if (!visible)
+      QTimer::singleShot(500, [] { malloc_trim(0); });
+#endif
+  });
 }
 
 int runInterface() {

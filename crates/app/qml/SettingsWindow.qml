@@ -31,6 +31,7 @@ Window {
 
     property bool typing: false
     onVisibleChanged: if (visible) imported = null
+    Component.onCompleted: Desktop.freeWhenClosed(this)
 
     function changeStash(field: string, value: var) {
         changed("stash", Object.assign({}, config.stash, { [field]: value }));
@@ -78,6 +79,27 @@ Window {
         return [...new Set(found.map(([, action]) => Texts.gameAction(action)))].join(", ");
     }
 
+    /// What the user can do with a key in Devisio, as pairs of the key and the name.
+    readonly property var ownKeys: {
+        const isOn = (...modules) => modules.some(m => !config.off.includes(m));
+        const keys = [[config.price_check_key, "s_price_key"], [config.toggle_key, "s_toggle_key"], [config.companion_key, "companion"]]
+            .concat(isOn("stash", "ritual", "expedition") ? [[config.stash.key, "s_stash_key"]] : [], moreKeys.map(([module, field, name]) => [keyOf(module, field), name]));
+        return keys.map(([key, name]) => [key, Texts.t(name)]).concat(isOn("texts") ? config.texts.map(text => [text.key, text.name || text.text]) : []);
+    }
+    /// What has a key only if the user wants one: the module, the setting and the name.
+    readonly property var moreKeys: [["hud", "stopwatch_key", "k_stopwatch"], ["hud", "reset_key", "k_reset"], ["pictures", "key", "k_picture"], ["texts", "texts_key", "k_texts"], ["widgets", "widgets_key", "k_widgets"], ["maps", "maps_key", "k_map"], ["guide", "key", "k_guide"]]
+        // The stopwatch is a widget as well
+        .filter(([module]) => [module, module === "hud" ? "widgets" : module].some(m => !config.off.includes(m)))
+    /// Some modules have settings of their own.
+    function keyOf(module: string, field: string): string {
+        return field in config ? config[field] : config[module][field];
+    }
+    /// Everything with this key, when that is more than one.
+    function sharing(key: string): string {
+        const names = key ? ownKeys.filter(([used]) => used === key).map(([, name]) => name) : [];
+        return names.length > 1 ? names.join(", ") : "";
+    }
+
     width: Math.round(740 * u)
     height: Math.round(Math.min(600 * u, Screen.height * 0.9))
     minimumWidth: Math.round(600 * u)
@@ -92,13 +114,14 @@ Window {
         visible: win.shown === name
         spacing: 9 * win.u
     }
-    /// Tells when the game has the hotkey too. The game gets no key that Devisio takes.
+    /// Tells when something else has the hotkey too. The game gets no key that Devisio takes.
     component KeyWarning: Caption {
         required property string hotkey
         readonly property string action: win.takenBy(hotkey)
+        readonly property string others: win.sharing(hotkey)
         Layout.fillWidth: true
-        visible: action !== ""
-        text: visible ? "⚠ " + Texts.t("key_in_game", [hotkey, action]) : ""
+        visible: text !== ""
+        text: [others && Texts.t("key_twice", [hotkey, others]), action && Texts.t("key_in_game", [hotkey, action])].filter(line => line).map(line => "⚠ " + line).join("\n")
         size: 14
         color: Theme.warn
         wrapMode: Text.Wrap
@@ -442,38 +465,38 @@ Window {
                             ActionButton { quiet: true; visible: win.config.companion_key !== ""; text: "✕"; Accessible.name: Texts.t("remove"); onClicked: win.changed("companion_key", "") }
                             HotkeyInput { value: win.config.companion_key; onEdited: value => win.changed("companion_key", value) }
                         }
-                        KeyWarning { visible: action !== "" && win.config.companion_key !== ""; hotkey: win.config.companion_key }
+                        KeyWarning { hotkey: win.config.companion_key }
                         SettingRow {
                             visible: ["stash", "ritual", "expedition"].some(m => !win.config.off.includes(m))
                             text: Texts.t("s_stash_key")
                             HotkeyInput { value: win.config.stash.key; onEdited: value => win.changeStash("key", value) }
                         }
-                        KeyWarning { visible: action !== "" && ["stash", "ritual", "expedition"].some(m => !win.config.off.includes(m)); hotkey: win.config.stash.key }
+                        KeyWarning { hotkey: ["stash", "ritual", "expedition"].some(m => !win.config.off.includes(m)) ? win.config.stash.key : "" }
 
                         Section { text: Texts.t("s_more_keys"); visible: more.count > 0 }
                         Repeater {
                             id: more
-                            // What has a key only if the user wants one
-                            model: [["hud", "stopwatch_key", "k_stopwatch"], ["hud", "reset_key", "k_reset"], ["pictures", "key", "k_picture"], ["texts", "texts_key", "k_texts"], ["widgets", "widgets_key", "k_widgets"], ["maps", "maps_key", "k_map"], ["guide", "key", "k_guide"]]
-                                // The stopwatch is a widget as well
-                                .filter(([module]) => [module, module === "hud" ? "widgets" : module].some(m => !win.config.off.includes(m)))
-                            SettingRow {
+                            model: win.moreKeys
+                            ColumnLayout {
                                 id: keyRow
                                 required property var modelData
                                 readonly property string module: modelData[0]
                                 readonly property string field: modelData[1]
-                                // Some modules have settings of their own
-                                readonly property bool isOwn: field in win.config
-                                readonly property string value: isOwn ? win.config[field] : win.config[module][field]
+                                readonly property string value: win.keyOf(module, field)
+                                Layout.fillWidth: true
+                                spacing: 9 * win.u
                                 function change(value: string) {
-                                    if (isOwn)
+                                    if (field in win.config)
                                         win.changed(field, value);
                                     else
                                         win.changed(module, Object.assign({}, win.config[module], { [field]: value }));
                                 }
-                                text: Texts.t(modelData[2])
-                                ActionButton { quiet: true; visible: keyRow.value !== ""; text: "✕"; Accessible.name: Texts.t("remove"); onClicked: keyRow.change("") }
-                                HotkeyInput { value: keyRow.value; onEdited: value => keyRow.change(value) }
+                                SettingRow {
+                                    text: Texts.t(keyRow.modelData[2])
+                                    ActionButton { quiet: true; visible: keyRow.value !== ""; text: "✕"; Accessible.name: Texts.t("remove"); onClicked: keyRow.change("") }
+                                    HotkeyInput { value: keyRow.value; onEdited: value => keyRow.change(value) }
+                                }
+                                KeyWarning { hotkey: keyRow.value }
                             }
                         }
                     }

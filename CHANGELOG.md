@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.1 (not published yet)
+
+- Prices on the items (`F6`) come faster at high resolutions, since gamescope no longer has to pack the picture first.
+- Devisio gives memory back when you close the overview or the settings.
+- It sleeps while nothing happens, instead of looking at the keyboard 30 times a second.
+- A warning in the settings when two things have the same hotkey.
+
 ## 0.1.0 (2026-12-29)
 
 The first version. The [README](README.md) lists what it does.

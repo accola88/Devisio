@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Window
 import Devisio
+import Devisio.Native
 
 /// Market, session, wealth and the other modules that need more room than the price check.
 Window {
@@ -56,6 +57,7 @@ Window {
     readonly property string shown: tabs.includes(tab) ? tab : tabs[0] ?? ""
 
     onVisibleChanged: if (visible) request({ kind: "companion" })
+    Component.onCompleted: Desktop.freeWhenClosed(this)
     onShownChanged: notice = ""
 
     width: Math.round(760 * u)

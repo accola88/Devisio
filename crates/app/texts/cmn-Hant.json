@@ -409,6 +409,7 @@
   "s_find_none": "找不到設定。",
   "s_more_keys": "更多按鍵（有需要再設）",
   "key_in_game": "遊戲也使用 %1：%2。當 Devisio 佔用此鍵時，遊戲收不到它。",
+  "key_twice": "%1 被重複使用：%2。只有其中一個有效。",
   "p_start": "新手上路",
   "start_title": "如何使用 Devisio",
   "start_about": "Devisio 在背景待命，會自動找到遊戲。你可以立即開始使用。",
