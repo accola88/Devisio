@@ -1,0 +1,6 @@
+{
+  "name": "Example",
+  "about": "Keeps the prices of this session and says how an item ranks among them.",
+  "command": ["python3", "example.py"],
+  "events": ["item", "prices", "area"]
+}

@@ -1,0 +1,40 @@
+# Builds the source this file lies in. Run `makepkg -si` in this folder.
+pkgname=devisio
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Overlay for Path of Exile 2 with a price checker, native on Wayland"
+arch=(x86_64)
+license=(AGPL-3.0-only)
+depends=(qt6-base qt6-declarative qt6-svg qt6-wayland layer-shell-qt hicolor-icon-theme)
+makedepends=(cargo)
+optdepends=('gamescope: prices on the items in the stash while the game runs in gamescope'
+            'tesseract: prices beside the rewards of an Expedition'
+            'tesseract-data-eng: the same, for the game in English'
+            'tesseract-data-deu: the same, for the game in German')
+options=(!lto)
+
+# Keeps the folders of whoever builds it out of the program
+_flags() {
+    export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$HOME=/build --remap-path-prefix=$srcdir=/build"
+    export CXXFLAGS="$CXXFLAGS -ffile-prefix-map=$HOME=/build -ffile-prefix-map=$srcdir=/build"
+}
+
+build() {
+    _flags
+    cd "$startdir/../.."
+    CARGO_TARGET_DIR="$srcdir/target" cargo build --release --locked -p devisio-app
+}
+
+check() {
+    _flags
+    cd "$startdir/../.."
+    CARGO_TARGET_DIR="$srcdir/target" cargo test --release --locked --workspace
+}
+
+package() {
+    cd "$startdir/../.."
+    install -Dm755 "$srcdir/target/release/devisio" "$pkgdir/usr/bin/devisio"
+    install -Dm644 crates/app/icons/devisio.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/devisio.png"
+    install -Dm644 packaging/devisio.desktop "$pkgdir/usr/share/applications/devisio.desktop"
+    install -Dm644 LICENSE LICENSES/* -t "$pkgdir/usr/share/licenses/devisio/"
+}

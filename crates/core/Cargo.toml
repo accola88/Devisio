@@ -1,0 +1,18 @@
+[package]
+name = "devisio-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+log.workspace = true
+fancy-regex = "0.16"
+ureq = { version = "3", features = ["json", "cookies"] }
+directories = "6"
+flate2 = "1"
+roxmltree = "0.20"
+time = { version = "0.3", features = ["parsing"] }

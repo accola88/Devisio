@@ -1,0 +1,49 @@
+# For the AUR. See ../README.md for what to fill in with each release.
+pkgname=devisio
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Overlay for Path of Exile 2 with a price checker, native on Wayland"
+arch=(x86_64)
+# Where the source is published, without a slash at the end
+url="https://example.invalid/devisio"
+license=(AGPL-3.0-only)
+depends=(qt6-base qt6-declarative qt6-svg qt6-wayland layer-shell-qt hicolor-icon-theme)
+makedepends=(cargo)
+optdepends=('gamescope: prices on the items in the stash while the game runs in gamescope'
+            'tesseract: prices beside the rewards of an Expedition'
+            'tesseract-data-eng: the same, for the game in English'
+            'tesseract-data-deu: the same, for the game in German')
+options=(!lto)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+_env() {
+    export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR="$srcdir/target"
+    export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$srcdir=/build"
+    export CXXFLAGS="$CXXFLAGS -ffile-prefix-map=$srcdir=/build"
+    cd "$pkgname-$pkgver"
+}
+
+prepare() {
+    _env
+    cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+    _env
+    cargo build --release --frozen -p devisio-app
+}
+
+check() {
+    _env
+    cargo test --release --frozen --workspace
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    install -Dm755 "$srcdir/target/release/devisio" "$pkgdir/usr/bin/devisio"
+    install -Dm644 crates/app/icons/devisio.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/devisio.png"
+    install -Dm644 packaging/devisio.desktop "$pkgdir/usr/share/applications/devisio.desktop"
+    install -Dm644 docs/PLUGINS.md docs/GUIDES.md -t "$pkgdir/usr/share/doc/devisio/"
+    install -Dm644 LICENSE LICENSES/* -t "$pkgdir/usr/share/licenses/devisio/"
+}

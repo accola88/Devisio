@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.devisio.Devisio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>Devisio</name>
+  <summary>Price checker and overlay for Path of Exile 2</summary>
+  <summary xml:lang="de">Preisprüfung und Overlay für Path of Exile 2</summary>
+  <developer id="org.devisio">
+    <name>The Devisio project</name>
+  </developer>
+  <description>
+    <p>
+      Press a key over an item, and Devisio shows a quick, a fair and a high price together with the listings behind them.
+      It also shows prices in your stash, keeps track of loot, wealth and sales, compares gear with your build, and leads
+      through the campaign.
+    </p>
+    <p xml:lang="de">
+      Ein Tastendruck über einem Gegenstand, und Devisio zeigt einen schnellen, einen fairen und einen hohen Preis mit den
+      Angeboten dahinter. Es zeigt auch Preise in der Truhe, führt Buch über Beute, Vermögen und Verkäufe, vergleicht
+      Ausrüstung mit deinem Build und führt durch die Kampagne.
+    </p>
+    <p>
+      Devisio does not play the game, does not read its memory and never trades for you. This product is not affiliated with
+      or endorsed by Grinding Gear Games in any way.
+    </p>
+    <p xml:lang="de">
+      Devisio spielt nicht für dich, liest den Speicher des Spiels nicht und handelt nie selbst. Dieses Produkt gehört nicht zu
+      Grinding Gear Games und wird von dort nicht unterstützt.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.devisio.Devisio.desktop</launchable>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-28"/>
+  </releases>
+</component>

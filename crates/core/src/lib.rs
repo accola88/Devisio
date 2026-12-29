@@ -1,0 +1,41 @@
+//! Item parsing, trade queries and price estimates. Nothing in this crate depends on an operating system or a GUI.
+
+pub mod advice;
+pub mod anoint;
+pub mod atlas;
+pub mod build;
+pub mod compare;
+pub mod config;
+pub mod craft;
+pub mod danger;
+pub mod data;
+pub mod estimate;
+pub mod exchange;
+pub mod filters;
+#[cfg(test)]
+mod fixtures;
+pub mod grid;
+pub mod guide;
+pub mod history;
+pub mod import;
+pub mod item;
+pub mod links;
+pub mod listing_text;
+pub mod lists;
+pub mod looks;
+pub mod lookup;
+pub mod panel;
+pub mod parser;
+pub mod pricing;
+pub mod ratelimit;
+pub mod rewards;
+pub mod rework;
+pub mod ritual;
+pub mod sales;
+pub mod session;
+pub mod stash;
+pub mod stats;
+pub mod store;
+pub mod suggest;
+pub mod totals;
+pub mod trade;

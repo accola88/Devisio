@@ -1,0 +1,64 @@
+# Builds the source this file lies in, see README.md here.
+id: org.devisio.Devisio
+runtime: org.kde.Platform
+runtime-version: '6.12'
+sdk: org.kde.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: devisio
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=x11
+  - --device=dri
+  # For the trade site, and to reach the X server of gamescope
+  - --share=network
+  # The name and settings of the game, its log and its launch options. Nothing there is changed
+  - --filesystem=~/.local/share/Steam:ro
+  - --filesystem=~/.steam:ro
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam:ro
+  # Starts Devisio with the desktop, only if the user wants it
+  - --filesystem=~/.config/autostart:create
+  # The tray icon, and where the window of the game is
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.kde.KWin
+cleanup:
+  - /include
+  - /lib/cmake
+  - /lib/pkgconfig
+modules:
+  - name: layer-shell-qt
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_TESTING=OFF
+      - -DCMAKE_INSTALL_LIBDIR=lib
+    sources:
+      - type: archive
+        url: https://download.kde.org/stable/plasma/6.8.4/layer-shell-qt-6.8.4.tar.xz
+        sha256: 56a82dfa65ac139561bc27c68768746ba4ad521eb85112b3c41308bf301c9130
+  - name: devisio
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/devisio/cargo
+        CARGO_NET_OFFLINE: 'true'
+        CXXFLAGS: -I/app/include
+        RUSTFLAGS: -L native=/app/lib
+    build-commands:
+      - cargo build --release --locked -p devisio-app
+      - install -Dm755 target/release/devisio /app/bin/devisio
+      - install -Dm644 crates/app/icons/devisio.png /app/share/icons/hicolor/256x256/apps/$FLATPAK_ID.png
+      - install -Dm644 packaging/flatpak/$FLATPAK_ID.metainfo.xml -t /app/share/metainfo/
+      - desktop-file-edit --set-icon=$FLATPAK_ID packaging/devisio.desktop
+      - install -Dm644 packaging/devisio.desktop /app/share/applications/$FLATPAK_ID.desktop
+      - install -Dm644 LICENSE LICENSES/* -t /app/share/licenses/$FLATPAK_ID/
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - packaging/arch/src
+          - packaging/arch/pkg
+      - cargo-sources.json

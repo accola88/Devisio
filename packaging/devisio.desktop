@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Devisio
+Comment=Price checker and overlay for Path of Exile 2
+Comment[de]=Preisprüfung und Overlay für Path of Exile 2
+Exec=devisio
+Icon=devisio
+Categories=Game;
+Keywords=poe;trade;overlay;

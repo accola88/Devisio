@@ -1,0 +1,523 @@
+NormalItem
+    type Divine Crown
+    type.rarity normal
+    type.ilvl min 81
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.ar min 191.0
+    equipment.es min 66.0
+MagicItem
+    type.category weapon.twomace
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.dps min 105.0
+    equipment.edps min 28.0
+    equipment.pdps min 77.0
+RareItem
+    type.category weapon.bow
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.dps min 155.0
+    equipment.edps min 92.0
+UniqueItem
+    name The Eternal Spark
+    type Crystal Focus
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% increased Energy Shield [min 54.0]
+    and: #% to Lightning Resistance [min 25.0]
+RareWithImplicit
+    type.category accessory.ring
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 35.0]
+MetaSkillGem
+    type Mirage Archer
+    misc.gem_sockets min 4
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+HighDamageRareItem
+    type.category weapon.crossbow
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.pdps min 1357.0
+    and: # to Level of all Projectile Skills [min 7.0]
+    not: Cannot load or fire Ammunition []
+ArmourHighValueRareItem
+    type.category armour.chest
+    type.rarity nonunique
+    equipment.rune_sockets min 3
+    equipment.ar min 2927.0
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+WandRareItem
+    type.category weapon.wand
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: Grants Skill: Level # Chaos Bolt [min 20.0]
+    and: #% increased Chaos Damage [min 65.0]
+    and: Gain #% of Damage as Extra Cold Damage [min 28.0]
+NormalShield
+    type Polished Targe
+    type.rarity normal
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.ar min 85.0
+    equipment.ev min 76.0
+TwoImplicitItem
+    type.category accessory.belt
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 31.0]
+    and: +# total maximum Life  [min 212.0]
+TwoLineOneImplicitItem
+    type Delirium Precursor Tablet
+    type.rarity nonunique
+    misc.mirrored false
+    and: # uses remaining (Tablets)  [min 17.0]
+RareMap
+    type.category map
+    type.rarity nonunique
+    map.map_tier min 14 max 14
+    map.map_packsize min 34.0
+    map.map_rare_monsters min 28.0
+    map.map_bonus min 75.0
+RareMapFakeAllProps
+    type.category map
+    type.rarity nonunique
+    map.map_tier min 16 max 16
+    map.map_packsize min 20.0
+    map.map_magic_monsters min 45.0
+    map.map_rare_monsters min 32.0
+    map.map_bonus min 90.0
+    map.map_iir min 17.0
+Map8Mod
+    type.category map
+    type.rarity nonunique
+    map.map_tier min 15 max 15
+    map.map_iir min 12.0
+    map.map_packsize min 29.0
+    map.map_rare_monsters min 19.0
+    map.map_magic_monsters min 26.0
+    map.map_bonus min 100.0
+    and: # Modifiers  [min 8.0]
+Map8ModDropChance
+    type.category map
+    type.rarity nonunique
+    map.map_tier min 15 max 15
+    map.map_packsize min 26.0
+    map.map_rare_monsters min 43.0
+    map.map_magic_monsters min 39.0
+    map.map_bonus min 125.0
+    and: # Modifiers  [min 8.0]
+FracturedItem
+    type.category weapon.bow
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.pdps min 562.0
+    and: # to Level of all Attack Skills [min 3.0]
+RequiresOneAttribute
+    type Dunerunner Sandals
+    type.rarity nonunique
+    misc.identified false
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.es min 69.0
+NewExplicitTypeDefinitions
+    type.category accessory.amulet
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 49.0]
+    and: #% total to Chaos Resistance  [min 15.0]
+    and: # to Spirit [min 30.0]
+    and: #% increased Spell Damage [min 27.0]
+    and: # to Level of all Spell Skills [min 3.0]
+ItemAllTheModifierTypes
+    type.category weapon.crossbow
+    type.rarity nonunique
+    misc.mirrored false
+    equipment.dps min 500.0
+    equipment.edps min 240.0
+    and: #% increased Elemental Damage with Attacks [min 100.0]
+    not: Cannot load or fire Ammunition []
+SpectreIncSpirit
+    type.category weapon.sceptre
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.spirit min 151.0
+UnidentifiedBase
+    type Volatile Wand
+    type.rarity nonunique
+    misc.identified false
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+UnidentifiedTier
+    type Sapphire Ring
+    type.rarity nonunique
+    misc.identified false
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 20.0]
+CharmQuality
+    type Silver Charm
+    type.rarity nonunique
+    type.quality min 14
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+BowThreeAugments
+    type.category weapon.bow
+    type.rarity nonunique
+    equipment.rune_sockets min 3
+    equipment.dps min 549.0
+    equipment.pdps min 469.0
+    misc.mirrored false
+RequiresUnknownFormat
+    type.category weapon.twomace
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.dps min 105.0
+    equipment.edps min 28.0
+    equipment.pdps min 77.0
+ModifierLineUnknownFormat
+    type.category weapon.twomace
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.dps min 105.0
+    equipment.edps min 28.0
+    equipment.pdps min 77.0
+ModifierIncreaseUnknownFormat
+    type.category weapon.twomace
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.dps min 105.0
+    equipment.edps min 28.0
+    equipment.pdps min 77.0
+RuneLineWithoutRuneStat
+    type.category weapon.bow
+    type.rarity nonunique
+    equipment.rune_sockets min 3
+    equipment.dps min 549.0
+    equipment.pdps min 469.0
+    misc.mirrored false
+CatalysedRing
+    type.category accessory.ring
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 35.0]
+HybridDefenceRing
+    type.category accessory.ring
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 35.0]
+RareJewel
+    type.category jewel
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 13.0]
+MagicJewel
+    type.category jewel
+    type.rarity magic
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: # to Evasion Rating [min 128.0]
+HighCritWeapon
+    type.category weapon.talisman
+    type.rarity magic
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.pdps min 119.0
+    and: #% increased Elemental Damage with Attacks [min 120.0]
+ReloadSpeedCrossbow
+    type.category weapon.crossbow
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.pdps min 1357.0
+    not: Cannot load or fire Ammunition []
+NormalOnTradeOnlyBase
+    type Gladiatoral Helm
+    type.rarity normal
+    type.ilvl min 81
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+TempleTablet
+    type Temple Tablet
+    type.rarity nonunique
+    misc.mirrored false
+    and: # uses remaining (Tablets)  [min 17.0]
+    and: #% increased Stack size of Simulacrum Splinters found in Map [min 6.0]
+    and: Delirium Encounters in Map are #% more likely to spawn Unique Bosses [min 5.0]
+KeystoneUniqueLine
+    name Mask of the Sanguimancer
+    type Face Mask
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+KeystoneRuneLine
+    type.category armour.chest
+    type.rarity nonunique
+    equipment.rune_sockets min 3
+    equipment.ar min 2938.0
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+RandomKeystoneLine
+    name The Eternal Spark
+    type Crystal Focus
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% increased Energy Shield [min 54.0]
+    and: #% to Lightning Resistance [min 25.0]
+    and: Eldritch Battery []
+RuNormalIrradiatedTablet
+    type Irradiated Tablet
+    type.rarity normal
+    type.ilvl min 84
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+JaArrayedFocus
+    type Arrayed Focus
+    type.rarity normal
+    type.ilvl min 81
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.es min 58.0
+JaArrayBuckler
+    type Array Buckler
+    type.rarity normal
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.ev min 151.0
+DePlatedVestments
+    type Plated Vestments
+    type.rarity normal
+    type.ilvl min 81
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.ar min 208.0
+    equipment.es min 72.0
+JaVagabondArmour
+    type Vagabond Armour
+    type.rarity normal
+    type.ilvl min 81
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.ar min 208.0
+    equipment.ev min 72.0
+MagicNameWithHashOfAnotherItem
+    type.category weapon.twomace
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.dps min 105.0
+    equipment.edps min 28.0
+    equipment.pdps min 77.0
+HypnoticKnuckle
+    type.category armour.gloves
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.ar min 117.0
+    equipment.ev min 108.0
+    and: #% total Elemental Resistance  [min 54.0]
+    and: Adds # to # Physical Damage to Attacks [min 19.0]
+    and: #% increased Critical Damage Bonus [min 30.0]
+MagicGoldRing
+    type.category accessory.ring
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 41.0]
+    and: Adds # to # Physical Damage to Attacks [min 10.0]
+MagicWarlordCuirass
+    type.category armour.chest
+    type.rarity magic
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.ar min 595.0
+    and: #% of Armour also applies to Elemental Damage [min 44.0]
+RareDagger
+    type.category weapon.dagger
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.pdps min 384.0
+RareRageRuby
+    type.category jewel
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: # to Maximum Rage [min 1.0]
+    and: #% increased Melee Damage [min 10.0]
+RareBleedingRuby
+    type.category jewel
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% increased Magnitude of Bleeding you inflict [min 10.0]
+    and: #% increased Melee Damage [min 9.0]
+    and: Gain # Rage on Melee Hit [min 1.0]
+MagicFineBelt
+    type.category accessory.belt
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 31.0]
+    and: +# total maximum Life  [min 160.0]
+RareSpiritAmulet
+    type.category accessory.amulet
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: # to Spirit [min 50.0]
+    and: #% increased Rarity of Items found [min 13.0]
+MagicEmerald
+    type.category jewel
+    type.rarity magic
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% increased Projectile Damage [min 9.0]
+    and: #% increased Attack Speed [min 4.0]
+RareEmerald
+    type.category jewel
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% increased Damage with Bows [min 9.0]
+    and: #% increased Attack Speed [min 2.0]
+RareWand
+    type.category weapon.wand
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: Gain #% of Damage as Extra Lightning Damage [min 25.0]
+RareRubyRing
+    type.category accessory.ring
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 50.0]
+    and: +# total maximum Life  [min 120.0]
+    and: #% increased Chaos Damage [min 25.0]
+    and: Adds # to # Physical Damage to Attacks [min 10.0]
+    and: #% increased Rarity of Items found [min 15.0]
+RareAmphoraTrap
+    type.category weapon.trap
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.dps min 185.0
+    equipment.edps min 67.0
+RareGoldAmulet
+    type.category accessory.amulet
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% increased Rarity of Items found [min 13.0]
+    and: # to Spirit [min 49.0]
+RareGoldRing
+    type.category accessory.ring
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% total Elemental Resistance  [min 36.0]
+    and: +# total maximum Life  [min 102.0]
+    and: #% increased Cold Damage [min 19.0]
+Greentusk
+    name Greentusk
+    type Sanctuary Sword
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+HighRollUnique
+    name Duality
+    type Warding Quarterstaff
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: #% increased Physical Damage [min 288.0]
+    and: #% increased Attack Speed [min 20.0]
+Wombgift
+    type Banded Wombgift
+RareMinionAmulet
+    type.category accessory.amulet
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    and: # to Spirit [min 50.0]
+    and: #% increased Critical Damage Bonus [min 25.0]
+    and: # to Level of all Minion Skills [min 2.0]
+RareManaBoots
+    type.category armour.boots
+    type.rarity nonunique
+    misc.corrupted false
+    misc.mirrored false
+    misc.sanctified false
+    equipment.es min 212.0
+    and: #% total Elemental Resistance  [min 67.0]

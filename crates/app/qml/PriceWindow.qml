@@ -1,0 +1,762 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import QtQuick.Window
+import Devisio
+import Devisio.Native
+import org.kde.layershell 1.0 as LS
+
+/// The price check, over the game or on another monitor. The window covers the whole monitor and shows and takes the mouse
+/// only where the frame is, so that a move never has to wait for the desktop.
+Window {
+    id: win
+
+    required property var config
+    required property var scaleFor
+    signal request(var request)
+    signal openSettings()
+    signal openCompanion()
+    signal changedSetting(string name, var value)
+    readonly property bool canType: Desktop.canType
+
+    property string monitor
+    /// Where on the monitor: `left`, `center` or `right`.
+    property string side: "right"
+    /// Where the frame is on the monitor.
+    property real left: 0
+    property real top: 0
+    required property var gameArea
+    readonly property bool overGame: config.placement === "game"
+    readonly property var monitorInfo: Qt.application.screens.find(s => s.name === monitor) ?? null
+    readonly property real room: monitorInfo?.height ?? Screen.height
+    readonly property real u: scaleFor(monitor || Screen.name, room)
+
+    property var item: null
+    /// Where the item lay in the game, or null.
+    property var cursor: null
+    property var filters: []
+    /// The sockets of a gem are for other gems.
+    readonly property bool hasRuneSockets: (item?.sockets ?? 0) > 0 && !item.gem_level
+    property var options: ({})
+    property var results: null
+    /// What is known without the trade site: traded price, trend, danger, crafting and the comparison.
+    property var insight: null
+    /// The price of one item in Exalted Orbs, or null.
+    readonly property var worth: (isPaid ? insight.traded.price : results?.fair)?.exalted ?? null
+    /// What players paid counts more than what sellers ask, unless only few traded it.
+    readonly property bool isPaid: Boolean(insight?.traded) && (insight.traded.reliability !== "low" || !results?.fair)
+    /// The user tries a change, so the price is not that of the item in the game.
+    readonly property bool isReworked: reworking.isChanged
+    readonly property var trend: (insight?.traded ? insight.trend : results?.trend ?? insight?.trend) ?? null
+    /// What plugins tell about the item, as `{ id, name, rows }`.
+    property var additions: []
+    /// The search began with a highest price, so its field stays.
+    property bool hasLimit: false
+    /// The known prices of other things, by their id.
+    property var quotes: ({})
+    /// The buttons that did something for this item, so that none does it twice.
+    property var done: []
+    property string problem
+    property bool searching: false
+    /// The search waits for the AI.
+    property bool advising: false
+    /// What the AI said about the item, or null.
+    property var advice: null
+    /// The user changed something since the last search.
+    property bool changed: false
+    property bool showAll: false
+    /// What single modifiers add to the price, by the number of the filter.
+    property var values: ({})
+    /// The number of the filter whose value is searched now, or -1.
+    property int asking: -1
+    onChangedChanged: if (changed) { values = {}; asking = -1; }
+    onSearchingChanged: { values = {}; asking = -1; }
+    /// The user is in a number field. Only then the window has the keyboard, which otherwise stays with the game.
+    property bool typing: false
+    onTypingChanged: {
+        if (typing) {
+            Desktop.takeKeyboard(win);
+        } else {
+            frame.forceActiveFocus();
+            Desktop.returnKeyboard(win);
+        }
+    }
+    onVisibleChanged: if (!visible) typing = false
+
+    width: monitorInfo?.width ?? Screen.width
+    height: room
+    color: "transparent"
+    opacity: config.opacity
+    title: "Devisio"
+
+    LS.Window.scope: "devisio"
+    LS.Window.layer: LS.Window.LayerOverlay
+    LS.Window.keyboardInteractivity: typing ? LS.Window.KeyboardInteractivityExclusive : LS.Window.KeyboardInteractivityNone
+    LS.Window.exclusionZone: -1
+    LS.Window.anchors: LS.Window.AnchorTop | LS.Window.AnchorLeft
+
+    /// The chosen monitor, or without a choice one that does not have the game.
+    function fixedMonitor(): string {
+        const names = Qt.application.screens.map(s => s.name);
+        const game = Desktop.game.monitor ?? Desktop.activeMonitor();
+        return names.includes(config.monitor) ? config.monitor : names.find(name => name !== game) ?? names[0];
+    }
+
+    /// The name under which the place of this window is remembered.
+    readonly property string place: overGame ? "game-" + side : monitor
+
+    /// Puts the frame there, but keeps it on the monitor and its title within reach.
+    function put(x: real, y: real) {
+        left = Math.round(Math.max(0, Math.min(width - frame.width, x)));
+        top = Math.round(Math.max(0, Math.min(room * 0.85, y)));
+    }
+
+    /// Remembers how far the user moved the frame from its usual place.
+    function remember(x: real, y: real) {
+        const old = config.moved[place] ?? [0, 0];
+        changedSetting("moved", Object.assign({}, config.moved, { [place]: [old[0] + x / room, old[1] + y / room] }));
+    }
+
+    /// `cursor` is where the item lay in the game, or null when it did not come from there.
+    function open(cursor: var) {
+        let x = 0, y = 0;
+        if (overGame) {
+            monitor = Desktop.game.monitor ?? Desktop.activeMonitor();
+            const area = gameArea(monitor, cursor?.aspect ?? 0);
+            // The stash on the left and the inventory on the right are each this wide in the game
+            const panel = Math.max(0, Math.min(0.616 * area.height, area.width - frame.width));
+            side = !cursor || cursor.x > 0.5 ? "right" : "left";
+            x = side === "left" ? area.x + panel : area.x + area.width - panel - frame.width;
+            y = area.y + area.height * 0.03;
+        } else {
+            monitor = fixedMonitor();
+            side = config.side;
+            x = side === "left" ? 16 * u : side === "right" ? width - frame.width - 16 * u : (width - frame.width) / 2;
+            y = room * 0.03;
+        }
+        const moved = config.moved[place] ?? [0, 0];
+        put(x + moved[0] * room, y + moved[1] * room);
+        Desktop.show(win, monitor, "left", 0, 0);
+    }
+
+    function showItem(event: var) {
+        filters = event.filters;
+        options = event.options;
+        insight = event.insight;
+        cursor = event.cursor;
+        reworking.outcome = null;
+        // Last, since its fields read the options once
+        item = event.item;
+        crafting.goal = null;
+        additions = [];
+        hasLimit = (options.max_price ?? null) !== null;
+        done = [];
+        results = null;
+        advice = null;
+        problem = "";
+        // A search for the item before gets no answer any more
+        searching = false;
+        changed = false;
+        values = {};
+        asking = -1;
+        showAll = false;
+        list.contentY = 0;
+        open(event.cursor);
+    }
+
+    /// The item after a change the user tries. Its price needs a new search.
+    function showReworked(event: var) {
+        reworking.outcome = event;
+        filters = event.filters;
+        options = event.options;
+        item = event.item;
+        results = advice = null;
+        problem = "";
+        searching = false;
+        values = {};
+        asking = -1;
+        changed = true;
+    }
+
+    function showProblem(text: string, cursor: var) {
+        item = null;
+        insight = null;
+        filters = [];
+        results = null;
+        advice = null;
+        searching = false;
+        problem = text;
+        open(cursor);
+    }
+
+    function addRows(event: var) {
+        additions = additions.filter(a => a.id !== event.id).concat(event.rows.length ? [event] : []);
+    }
+
+    function edits(): var {
+        return filters.map(f => ({ enabled: f.enabled, min: f.min, max: f.max }));
+    }
+
+    function search() {
+        request({ kind: "search", filters: edits(), options: options });
+        changed = false;
+        typing = false;
+    }
+
+    function act(kind: string) {
+        request(Object.assign({ kind: kind }, kind === "watch" ? { filters: edits(), options: options } : {}));
+        done = done.concat(kind);
+    }
+
+    /// Searches what the base is worth to someone who crafts on it.
+    function searchBase() {
+        filters = filters.map(f => Object.assign({}, f, { enabled: false }));
+        options = Object.assign({}, options, { any_base: false, min_item_level: item.item_level });
+        search();
+    }
+
+    function setOption(name: string, value: var) {
+        options = Object.assign({}, options, { [name]: value });
+        changed = true;
+    }
+
+    /// A list is open. It can reach out of the frame, and a click beside it closes it.
+    property bool isUnfolded: false
+    readonly property rect frameArea: Qt.rect(left, top, frame.width, frame.height)
+    readonly property rect inputArea: isUnfolded ? Qt.rect(0, 0, 0, 0) : frameArea
+    onInputAreaChanged: Desktop.setInputArea(win, inputArea)
+    Component.onCompleted: Desktop.setInputArea(win, inputArea)
+
+    Frame {
+        id: frame
+        x: win.left
+        y: win.top
+        width: Math.round(470 * win.u)
+        height: Math.min(Math.ceil(content.implicitHeight + 32 * win.u), Math.round(win.room * 0.97 - win.top))
+        focus: true
+        Keys.onEscapePressed: win.hide()
+        Keys.onReturnPressed: win.search()
+        Keys.onEnterPressed: win.search()
+        // Every place without a button or a field moves it
+        DragHandler {
+            property point from
+            target: null
+            grabPermissions: PointerHandler.CanTakeOverFromHandlersOfSameType | PointerHandler.ApprovesTakeOverByAnything
+            onActiveChanged: {
+                if (active)
+                    from = Qt.point(win.left, win.top);
+                else
+                    win.remember(win.left - from.x, win.top - from.y);
+            }
+            onActiveTranslationChanged: if (active) win.put(from.x + activeTranslation.x, from.y + activeTranslation.y)
+        }
+    }
+
+    Flickable {
+        id: list
+        parent: frame
+        anchors { fill: parent; margins: 16 * win.u }
+        contentHeight: content.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        // Only the wheel and the bar scroll, since dragging moves the window
+        acceptedButtons: Qt.NoButton
+        ScrollBar.vertical: ScrollBar {
+            policy: list.contentHeight > list.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            contentItem: Rectangle { implicitWidth: 3 * win.u; color: Theme.gold }
+        }
+
+        ColumnLayout {
+            id: content
+            width: list.width - 10 * win.u
+            spacing: 7 * win.u
+
+            RowLayout {
+                spacing: 4 * win.u
+                ColumnLayout {
+                    spacing: 0
+                    HoverHandler { cursorShape: Qt.SizeAllCursor }
+                    Caption {
+                        Layout.fillWidth: true
+                        text: win.item?.name ?? "Devisio"
+                        color: win.item ? Theme.rarity(win.item.rarity) : Theme.bright
+                        font.family: Theme.title
+                        size: 19
+                    }
+                    Caption {
+                        Layout.fillWidth: true
+                        visible: text !== "" && text !== win.item?.name
+                        text: win.item?.base ?? ""
+                        color: Theme.dim
+                        font.family: Theme.title
+                        size: 14
+                    }
+                }
+                ActionButton { quiet: true; text: "☰"; onClicked: win.openCompanion(); Accessible.name: Texts.t("companion") }
+                ActionButton { quiet: true; text: "⚙"; onClicked: win.openSettings(); Accessible.name: Texts.t("settings") }
+                ActionButton { quiet: true; text: "✕"; onClicked: win.hide(); Accessible.name: Texts.t("close") }
+            }
+            Caption {
+                Layout.fillWidth: true
+                visible: text !== ""
+                size: 14
+                color: Theme.dim
+                text: {
+                    const i = win.item;
+                    if (!i)
+                        return "";
+                    const parts = [["level", i.item_level], ["gem", i.gem_level], ["tier", i.map_tier], ["quality", i.quality], ["sockets", win.hasRuneSockets ? null : i.sockets]];
+                    const flags = ["corrupted", "mirrored", "unidentified"].filter(f => i[f]).map(f => Texts.t(f));
+                    return parts.filter(p => p[1]).map(p => Texts.t(p[0]) + " " + p[1]).concat(flags).join("  ·  ");
+                }
+            }
+            RowLayout {
+                visible: win.hasRuneSockets
+                spacing: 6 * win.u
+                Tick {
+                    id: countsSockets
+                    checked: (win.options.min_sockets ?? null) !== null
+                    onToggled: win.setOption("min_sockets", checked ? win.item.sockets : null)
+                }
+                Caption {
+                    readonly property int free: win.insight?.fitted?.free ?? 0
+                    Layout.fillWidth: true
+                    text: Texts.t("rune_sockets") + " " + (win.item?.sockets ?? 0) + (free > 0 ? "  ·  " + Texts.t("sockets_free", free) : "")
+                    color: countsSockets.checked ? Theme.rune : Theme.dim
+                    size: 14.5
+                    TapHandler { onTapped: { countsSockets.toggle(); countsSockets.toggled(); } }
+                }
+                NumberInput {
+                    least: 0
+                    readonly property var current: win.options.min_sockets ?? null
+                    placeholderText: Texts.t("min")
+                    onCurrentChanged: value = current
+                    Component.onCompleted: value = current
+                    onEdited: value => win.setOption("min_sockets", value === null ? null : Math.round(value))
+                }
+            }
+            Repeater {
+                readonly property var fitted: win.item ? win.insight?.fitted ?? null : null
+                model: fitted ? fitted.runes.concat(fitted.unnamed.map(effect => ({ name: "", effect: effect, count: 1, is_sure: true, price: null }))) : []
+                RowLayout {
+                    id: rune
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 6 * win.u
+                    Caption {
+                        Layout.fillWidth: true
+                        text: "◆ " + (rune.modelData.count > 1 ? rune.modelData.count + "× " : "") + (rune.modelData.name || Texts.t("rune") + ": " + rune.modelData.effect) + (rune.modelData.is_sure ? "" : " ?")
+                        color: Theme.rune
+                        size: 14
+                        HoverHandler { id: overRune }
+                        Hint {
+                            visible: overRune.hovered && rune.modelData.name !== ""
+                            text: rune.modelData.effect + (rune.modelData.is_sure ? "" : "\n" + Texts.t("runes_guess"))
+                        }
+                    }
+                    Caption { visible: rune.modelData.price !== null; text: Texts.price(rune.modelData.price); size: 13; color: Theme.dim }
+                }
+            }
+            Rule { Layout.fillWidth: true; visible: !(win.item?.is_goods ?? false) }
+
+            Fold {
+                readonly property var danger: win.insight?.danger ?? null
+                visible: danger !== null
+                open: true
+                text: Texts.t("danger")
+                summary: danger ? Texts.t(danger.rating) + "  ·  " + danger.score + " / 100" : ""
+                summaryColor: Theme.rating(danger?.rating ?? "")
+                Repeater {
+                    model: (win.insight?.danger?.threats ?? []).filter(t => t.rating !== "fine")
+                    Caption {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: "◆ " + modelData.text
+                        color: Theme.rating(modelData.rating)
+                        size: 14
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            Fold {
+                readonly property var things: win.insight?.candidates ?? []
+                visible: things.length > 0
+                open: true
+                text: Texts.t("can_be")
+                summary: String(things.length)
+                Caption { Layout.fillWidth: true; text: Texts.t("can_be_explained"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
+                ThingList { things: parent.parent.things; onRequest: request => win.request(request) }
+            }
+            Repeater {
+                // By number, since a row would get a copy of the filter and change only that
+                model: win.filters.map((filter, i) => i).filter(i => win.showAll || !win.filters[i].hidden)
+                FilterRow {
+                    required property int modelData
+                    filter: win.filters[modelData]
+                    Layout.fillWidth: true
+                    onEdited: win.changed = true
+                    // Only next to a price the same filters gave, and not where a part of it is not worth a search
+                    canAsk: (win.results?.fair?.exalted ?? 0) >= 5 && !win.results.similar && !win.changed && !win.searching && !win.config.off.includes("value")
+                    asking: win.asking === modelData
+                    worth: win.values[modelData] ?? null
+                    onAsked: {
+                        if (win.asking >= 0)
+                            return;
+                        win.asking = modelData;
+                        win.problem = "";
+                        win.request({ kind: "value_of", index: modelData, filters: win.edits(), options: win.options });
+                    }
+                }
+            }
+            Caption {
+                Layout.fillWidth: true
+                visible: (win.item?.unknown.length ?? 0) > 0
+                text: Texts.t("unknown", win.item?.unknown.join(", ") ?? "")
+                color: Theme.warn
+                size: 13
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                visible: win.item !== null && !win.item.is_goods
+                readonly property int hiddenCount: win.filters.filter(f => f.hidden).length
+                Tick {
+                    visible: win.item?.can_any_base ?? false
+                    text: Texts.t("any_base")
+                    checked: win.options.any_base ?? false
+                    onToggled: win.setOption("any_base", checked)
+                }
+                ActionButton {
+                    quiet: true
+                    visible: win.showAll && (win.item?.can_any_base ?? false)
+                    text: Texts.t("base_only")
+                    hint: Texts.t("base_only_explained")
+                    onClicked: win.searchBase()
+                }
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    quiet: true
+                    // With the age and the currency of the offers
+                    text: win.showAll ? Texts.t("less") : Texts.t("more", parent.hiddenCount + 2)
+                    onClicked: win.showAll = !win.showAll
+                }
+            }
+            GridLayout {
+                visible: win.item !== null && !win.item.is_goods
+                columns: 4
+                columnSpacing: 8 * win.u
+                rowSpacing: 5 * win.u
+                Repeater {
+                    model: [["level", "min_item_level", win.item?.item_level], ["quality", "min_quality", win.item?.quality],
+                        ["gem", "min_gem_level", win.item?.gem_level], ["sockets", "min_sockets", win.hasRuneSockets ? null : win.item?.sockets]].filter(o => o[2] || (o[0] === "level" && win.item?.is_looked_up && win.item.rarity === "Normal")).concat(win.hasLimit ? [["max_price", "max_price"]] : [])
+                    RowLayout {
+                        required property var modelData
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Caption { Layout.fillWidth: true; text: parent.modelData[0] === "max_price" ? Texts.t("max_price") : Texts.t(parent.modelData[0]) + " " + Texts.t("min"); size: 14; color: Theme.dim }
+                        NumberInput {
+                            least: 0
+                            readonly property var current: win.options[parent.modelData[1]] ?? null
+                            onCurrentChanged: value = current
+                            Component.onCompleted: value = current
+                            onEdited: value => win.setOption(parent.modelData[1], value === null || parent.modelData[0] === "max_price" ? value : Math.round(value))
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                visible: win.item !== null && !win.item.is_goods && (win.showAll || !!win.options.listed || !!win.options.paid_with)
+                spacing: 8 * win.u
+                Repeater {
+                    model: [["listed", ["", "1day", "3days", "1week", "2weeks", "1month", "2months"]], ["paid_with", ["", "exalted", "chaos", "divine", "exalted_divine"]]]
+                    Choice {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        // Next to a highest price the currency would change what that price means
+                        enabled: modelData[0] === "listed" || !win.hasLimit
+                        opacity: enabled ? 1 : 0.4
+                        model: modelData[1].map(value => ({ value: value, text: Texts.t(modelData[0] + "_" + (value || "any")) }))
+                        value: win.options[modelData[0]] ?? ""
+                        onEdited: value => win.setOption(modelData[0], value)
+                    }
+                }
+            }
+            RowLayout {
+                visible: win.item !== null && !win.item.is_goods
+                spacing: 8 * win.u
+                Choice {
+                    Layout.fillWidth: true
+                    model: ["instant", "online", "any"].map(value => ({ value: value, text: Texts.t(value) }))
+                    value: win.options.sellers
+                    onEdited: value => { win.setOption("sellers", value); win.search(); }
+                }
+                ActionButton {
+                    text: Texts.t("search")
+                    enabled: !win.searching
+                    onClicked: win.search()
+                    Rectangle {
+                        visible: win.changed
+                        anchors { right: parent.right; top: parent.top; margins: -3 * win.u }
+                        width: 8 * win.u; height: width; radius: width / 2
+                        color: Theme.warn
+                    }
+                }
+            }
+            Rule { Layout.fillWidth: true; visible: win.item !== null }
+
+            Caption {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: win.searching ? Texts.t(win.advising ? "advising" : "searching") : win.problem
+                color: win.searching ? Theme.dim : Theme.warn
+                wrapMode: Text.Wrap
+                maximumLineCount: 5
+                horizontalAlignment: Text.AlignHCenter
+            }
+            ColumnLayout {
+                id: paid
+                readonly property var traded: win.insight?.traded ?? null
+                visible: win.isPaid
+                RowLayout {
+                    PriceTag { text: Texts.t("low_day"); price: paid.traded?.low }
+                    PriceTag { text: Texts.t("traded"); price: paid.traded?.price; main: true }
+                    PriceTag { text: Texts.t("high_day"); price: paid.traded?.high }
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    visible: !!paid.traded?.stack
+                    horizontalAlignment: Text.AlignHCenter
+                    text: Texts.t("stack") + ": " + Texts.price(paid.traded?.stack)
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    size: 13.5
+                    color: paid.traded?.reliability === "low" ? Theme.warn : Theme.dim
+                    text: paid.traded ? [Texts.t("per_hour", Texts.amount(paid.traded.per_hour)), Texts.t("as_of", Texts.traded(paid.traded.time)), Texts.t("source")].join("  ·  ") : ""
+                }
+                ActionButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: win.results === null && !win.searching && win.problem === ""
+                    text: Texts.t("show_offers")
+                    onClicked: win.search()
+                }
+            }
+            RowLayout {
+                visible: win.trend !== null
+                Caption { text: Texts.change(win.trend?.change ?? 0) + "  " + Texts.t("since", Texts.age((win.trend?.hours ?? 0) * 3600)); color: Theme.trend(win.trend?.change ?? 0); size: 14 }
+                Trace { Layout.fillWidth: true; points: win.trend?.points ?? [] }
+            }
+            RowLayout {
+                // For goods, what players paid stands above
+                visible: win.results !== null && win.results.fair !== null && !paid.visible
+                PriceTag { text: Texts.t("quick"); price: win.results?.quick }
+                PriceTag { text: Texts.t("fair"); price: win.results?.fair; main: true }
+                PriceTag { text: Texts.t("high"); price: win.results?.high }
+            }
+            Caption {
+                Layout.fillWidth: true
+                visible: !!win.results?.stack && !paid.visible
+                horizontalAlignment: Text.AlignHCenter
+                text: Texts.t("stack") + ": " + Texts.price(win.results?.stack)
+            }
+            Caption {
+                Layout.fillWidth: true
+                visible: win.results !== null
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                size: 13.5
+                color: { const r = win.results?.limit ? "medium" : win.results?.reliability; return r === "high" ? Theme.good : r === "medium" ? Theme.dim : Theme.warn; }
+                text: {
+                    const r = win.results;
+                    if (!r)
+                        return "";
+                    if (r.listings.length === 0)
+                        return r.limit ? Texts.t("none_in_budget", Texts.price(r.limit)) : Texts.t("none_found");
+                    if (r.limit)
+                        return Texts.t("in_budget", Texts.price(r.limit));
+                    if (r.fair === null && r.unpriced > 0)
+                        return Texts.t("no_rate", r.unpriced);
+                    const parts = [Texts.t("rely_" + r.reliability)];
+                    if (r.sellers > 0)
+                        parts.push(Texts.t("based_on", r.sellers));
+                    if (r.left_out > 0)
+                        parts.push(Texts.t("left_out", r.left_out));
+                    return parts.join("  ·  ");
+                }
+            }
+            Caption {
+                Layout.fillWidth: true
+                visible: win.results?.similar ?? false
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                size: 13.5
+                text: Texts.t("similar")
+            }
+            ColumnLayout {
+                visible: win.advice !== null
+                spacing: 3 * win.u
+                Caption { text: Texts.t("ai_says") + "  ·  " + Texts.t("ai_" + (win.advice?.action ?? "sell")); size: 14; color: Theme.bright; font.family: Theme.title }
+                Repeater {
+                    model: win.advice ? [win.advice.reason, win.advice.next].filter(text => text) : []
+                    Caption {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: modelData
+                        textFormat: Text.PlainText
+                        size: 14
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            ActionButton {
+                Layout.alignment: Qt.AlignHCenter
+                visible: win.config.ai.provider !== "off" && win.item !== null && !win.item.is_goods && win.filters.length > 0 && win.advice === null && !win.searching
+                text: Texts.t("advise")
+                onClicked: { win.request({ kind: "advise", options: win.options }); win.typing = false; }
+            }
+            Repeater {
+                model: win.insight?.compare ?? []
+                Fold {
+                    id: comparison
+                    required property var modelData
+                    readonly property int better: modelData.differences.filter(d => d.better).length
+                    text: Texts.t("against", modelData.name)
+                    summary: "▲ " + better + "  ▼ " + (modelData.differences.length - better)
+                    Repeater {
+                        model: comparison.modelData.differences
+                        RowLayout {
+                            required property var modelData
+                            Caption { Layout.fillWidth: true; text: parent.modelData.text; size: 14; color: Theme.stat }
+                            Caption { text: Texts.number(parent.modelData.old) + " → " + Texts.number(parent.modelData.new); size: 14; color: parent.modelData.better ? Theme.good : Theme.bad }
+                        }
+                    }
+                    Caption {
+                        visible: comparison.modelData.totals.length > 0
+                        Layout.topMargin: 4 * win.u
+                        text: Texts.t(comparison.modelData.is_partial ? "gear_after" : "character_after")
+                        size: 13
+                        color: Theme.dim
+                    }
+                    Repeater {
+                        model: comparison.modelData.totals
+                        RowLayout {
+                            id: total
+                            required property var modelData
+                            readonly property var m: modelData
+                            // What is above the highest resistance changes nothing
+                            readonly property bool isSame: m.cap !== null && Math.min(m.old, m.cap) === Math.min(m.new, m.cap)
+                            readonly property bool isShort: m.needs !== null && m.new < m.needs && !comparison.modelData.is_partial
+                            Caption { Layout.fillWidth: true; text: (total.m.is_estimate ? "≈ " : "") + Texts.t("g_" + total.m.kind); size: 14 }
+                            Caption {
+                                text: Texts.total(total.m.kind, total.m.old) + " → " + Texts.total(total.m.kind, total.m.new)
+                                    + (total.isShort ? "  (" + Texts.t("g_needs", Math.round(total.m.needs)) + ")" : "")
+                                size: 14
+                                color: total.isShort ? Theme.bad : total.isSame ? Theme.dim : total.m.better ? Theme.good : Theme.bad
+                            }
+                        }
+                    }
+                }
+            }
+            Repeater {
+                model: win.additions
+                Fold {
+                    id: addition
+                    required property var modelData
+                    open: true
+                    text: modelData.name
+                    PluginRows { rows: addition.modelData.rows }
+                }
+            }
+            ReworkFold {
+                id: reworking
+                visible: choices !== null
+                choices: win.insight?.rework ?? null
+                onTried: change => win.request({ kind: "rework", change: change })
+            }
+            Fold {
+                id: relatives
+                readonly property var group: win.insight?.related ?? null
+                visible: group !== null
+                text: Texts.t("m_related")
+                summary: group ? String(group.sources.length + group.drops.length) : ""
+                Caption { text: Texts.t("sources"); size: 13; color: Theme.dim }
+                ThingList { things: relatives.group?.sources ?? []; onRequest: request => win.request(request) }
+                Caption { visible: (relatives.group?.drops.length ?? 0) > 0; text: Texts.t("drops"); size: 13; color: Theme.dim }
+                ThingList { things: relatives.group?.drops ?? []; onRequest: request => win.request(request) }
+            }
+            CraftFold {
+                id: crafting
+                visible: win.insight?.craft ? true : false
+                info: win.insight?.craft ?? null
+                steps: win.insight?.steps ?? []
+                worth: win.worth
+            }
+            RowLayout {
+                visible: win.item !== null
+                spacing: 4 * win.u
+                component Act: ActionButton {
+                    property string kind
+                    property bool isDone: win.done.includes(kind)
+                    property bool canUndo: false
+                    quiet: true
+                    text: (isDone ? "✓ " : "") + Texts.t("a_" + kind)
+                    enabled: !isDone || canUndo
+                    onClicked: win.act(kind)
+                }
+                Act { kind: "loot"; visible: !win.config.off.includes("session") && win.worth !== null && !reworking.isChanged }
+                Act {
+                    kind: "hold_item"
+                    // A stack in the stash counts by itself, and the button takes that back
+                    readonly property var counts: win.insight?.counts ?? null
+                    isDone: counts ?? win.done.includes(kind)
+                    canUndo: counts !== null
+                    hint: Texts.t(counts === null ? "hold_hint" : counts ? "hold_undo" : "hold_add")
+                    visible: !win.config.off.includes("wealth") && (win.item?.is_goods ?? false) && (win.item.stack ?? null) !== null
+                }
+                Act { kind: "watch"; visible: !win.config.off.includes("watch") && !(win.item?.is_goods ?? true) && !reworking.isChanged }
+                Act { kind: "equip"; visible: !win.config.off.includes("gear") && (win.insight?.can_equip ?? false) && !reworking.isChanged }
+                Item { Layout.fillWidth: true }
+            }
+            ColumnLayout {
+                spacing: 0
+                visible: win.results !== null
+                Repeater {
+                    model: win.results?.listings.slice(0, 12) ?? []
+                    ListingRow {
+                        required property var modelData
+                        listing: modelData
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+            RowLayout {
+                visible: win.results !== null
+                Caption {
+                    Layout.fillWidth: true
+                    text: win.results ? win.results.league + "  ·  " + Texts.t("found", win.results.total >= 10000 ? "10 000+" : win.results.total) : ""
+                    color: Theme.dim
+                    size: 13
+                }
+                ActionButton { quiet: true; text: Texts.t("browser"); onClicked: Qt.openUrlExternally(win.results.url) }
+            }
+            RowLayout {
+                visible: linked.count > 0
+                spacing: 2 * win.u
+                Caption { Layout.fillWidth: true; text: Texts.t("m_links"); size: 13; color: Theme.dim }
+                Repeater {
+                    id: linked
+                    model: win.item ? win.insight?.links ?? [] : []
+                    ActionButton {
+                        required property var modelData
+                        quiet: true
+                        text: modelData.site
+                        hint: Texts.t(modelData.site === "Craft of Exile" ? "link_with_item" : "link_hint")
+                        onClicked: Qt.openUrlExternally(modelData.url)
+                    }
+                }
+            }
+        }
+    }
+}

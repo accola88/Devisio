@@ -1,0 +1,96 @@
+# Changes
+
+## 0.1.0 (not published yet)
+
+The first version. The [README](README.md) lists what it does.
+
+Last added:
+
+- A key for waystones (not set at first, under "Maps" or in the settings) shows how dangerous one is, without a price
+  search. A click on a line changes what you think of it.
+- The search finds anointments by the passive or by the liquids you have, with the order of the liquids and their price
+  together. A click opens the passive on PoE2DB.
+- "Atlas and bosses" under "Maps": all maps by area level and your fights against the endgame bosses, with deaths and times.
+- Several note sheets, each with a name and its own widget.
+- The search and your own pictures as widgets.
+- Widgets: notes, stopwatch, session, wealth and your texts can stay open over the game. Drag them by the title, change the
+  size at the corners, and they snap to the edges of the game. A locked widget lets the mouse through. All are off until you
+  pin one, and "Widgets" in the settings switches the whole part off.
+- "Paste an item" in the search checks the price of a copied item text, for example from a chat.
+- Links to PoE2DB, the wiki and, for items in English, Craft of Exile in the price window.
+- A click on "Session", "24 h" or "7 days" in the wealth shows which currencies became more or fewer.
+- A real overview of your wealth, for each league on its own: the total, how it changed in a day, a week and this session,
+  a chart, what it is made of, and lists of your currency and of the items you checked. A stack of currency counts as soon
+  as you check its price in the stash, and "To wealth" in the price window takes it out again. Newly entered currency does
+  not count as a gain.
+- The price window names the runes in an item with their price, counts its sockets, and marks what comes from a rune. A
+  modifier of a rune is always shown and never searched for by itself, since hardly any listing has the same one.
+- Prices stay with their stash tab: after one press of `F6` they come back when you change tabs with the mouse, and a new
+  price appears at once. They always lie at the lower edge of the whole item.
+- A hotkey for the overview (`Shift+F3`).
+- The units of number fields are inside the fields, so all fields of a page line up.
+- The session shows where the time went (maps, towns, trials, hideout), maps per hour, the average time and loot of a map, a
+  list of all maps, and what your sale tabs gained since the start. After half an hour without the game a new one starts.
+- Your own chat commands and stash searches, each with a hotkey or from a list over the game. Devisio types them.
+- Ctrl and the mouse wheel change the tab of the stash.
+- More filters for a price: the age of the offers, the currency, and only the base.
+- A first page that helps to set Devisio up, and a search field in the settings.
+- A warning when the game uses the key of a hotkey itself.
+- Size, colour and lowest value of the prices on items.
+- Prices on items look like in Kalandra: a strip with the price at the lower edge of the item.
+- Prices between 2 Chaos Orbs and 1 Divine Orb are shown in Chaos Orbs, as sellers ask for them.
+- "Only what is worth selling" in the stash, with the range of the price.
+- A message when a currency reaches the price you wish.
+- What is in your public tabs counts for your wealth.
+- A guide to 15 bosses of the endgame. In the arena it shows the fight over the game.
+- The windows have a slim title bar with buttons to minimize, maximize and close.
+- Two more looks besides the brown and gold one: "Epic" with stone, bronze and a golden title plate, and "Muted" in quiet greys.
+- "To wealth" in the window of a currency takes over the amount of the stack.
+- The settings can hide the prices on items, and delete them all.
+- "+?" next to a modifier shows how much less the item would cost without it. Below the cursor it tells what the item would
+  still cost, and that such amounts do not add up. Items below 5 Exalted Orbs do not offer it.
+- The interface in French, Spanish, Brazilian Portuguese, Russian, Japanese, Korean and Traditional Chinese. An AI wrote
+  these translations, so corrections are welcome. The guides are only in English and German.
+
+Fixed:
+
+- The hint to press `F6` closed the price window at the first price check of a tab.
+- Unidentified magic and rare items got the price of the cheapest unidentified item of their kind. Now the base, the item
+  level and a tier from 5 on count. Charms with quality are compared with such charms, magic tablets with magic ones.
+- Corrupted gems and logbooks got the price of the currency exchange, which does not trade them like that.
+- With sellers who are not instant, a price that many of them fake no longer counts as sure.
+- Goods with hardly any trade are marked with "≈", also on the item, and ring no alarm. The watch list shows no change when
+  one of the two prices came from other items.
+- After the clock was set back, Devisio forgot how many requests it had sent.
+- `Shift+F3` could check a price as well in some gamescope setups.
+- Loading a profile no longer switches the reading of the log or the plugins on again. A plugin only starts with the command
+  that the list showed when you switched it on.
+- Hilda's camp counted as a map, and the time in a trial could count for the map before it.
+- A resistance above its limit was labelled "Over the game" in the gear tab.
+- Devisio looked at the game again and again to keep the prices on items up to date. Grinding Gear Games allows one look for
+  each key press, so now only the key for the prices takes a picture, one each time. Press it again after you changed the tab.
+- Prices on items stayed for a moment after a change to another tab or panel. Now they are gone with the click. The items have
+  no frames any more.
+- Magic items, jewels and uniques with special or corrupted modifiers could get the price of plain ones. Now these modifiers
+  are searched, and when that is not possible, the price is marked as uncertain, also on the item.
+- A magic item with a modifier of the best tier is compared with magic items only.
+- Goods that are rarely traded followed a new price too slowly, and old trades counted as a sure price.
+- What you sell yourself no longer counts in the estimate.
+- The names and tiers of modifiers are read in the French game, and fractured ones in the Spanish game.
+- The clock of a map stops when the game closes, and quitting Devisio keeps the open map.
+- Loading a profile no longer takes back your texts and alarms. An alarm only rings for the league it was made in.
+- Lists keep their place when new prices come in, and a wish price is no longer closed while you type.
+- A plugin whose command changed does not start until you switch it on again. A key for an AI is only sent encrypted, or to
+  this computer.
+- After a start Devisio knows the league at once, also while the trade site refuses requests.
+- A unique with high rolls got the price of the worst copies. Now it is compared with others that have such rolls too.
+- Many price checks in a short time made the trade site block everything for ten minutes. Devisio now keeps the
+  anonymous session that the site gives it, and allows 55 requests in five minutes, which is about 18 price checks.
+  Prices in the background leave half of them to you.
+- A price check needs one request less when the first ten sellers ask nearly the same.
+- The keyboard stood still in the game after a hotkey was pressed twice quickly while the game copied nothing.
+- Prices found for one league or account could end up with another after a change.
+- One item the trade site refuses no longer holds up all others.
+- A price that only few players paid no longer hides what sellers ask.
+- The price of a change you only try no longer sticks to the real item.
+- Sales are summed up in Divine Orbs with the rate of their day.
