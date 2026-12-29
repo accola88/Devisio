@@ -286,6 +286,8 @@ Item {
         case "market":
             companion.item.market = event;
             Texts.chaos = event.chaos ?? 0;
+            const rateOf = name => event.goods.find(goods => goods.id === name)?.price.exalted ?? 0;
+            Texts.rates = { div: event.divine ?? 0, annul: rateOf("Orb of Annulment"), vaal: rateOf("Vaal Orb") };
             ringAlarms(event);
             break;
         case "stash":

@@ -9,6 +9,8 @@
   several currencies, and the offers as a table. Crafting, changing sockets and quality, comparing and related items have tabs.
 - The fields for the limits of the search stand right beside the price window, each next to its line of the item, and fold away with
   one click. You can choose the rarity that Devisio searches.
+- A click on the estimated price shows it in other currencies. After a change of the search the old price turns pale, and one button
+  brings back what Devisio suggested.
 - Prices show the currency pictures of the game. Devisio loads the ten of them once from the server of the game and keeps them.
 - Less text, faster to read:
   - The guide to the endgame bosses shows one boss at a time, with the way, the fight and the loot apart. In the fight each attack

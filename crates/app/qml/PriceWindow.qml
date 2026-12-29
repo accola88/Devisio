@@ -64,6 +64,9 @@ Window {
     property var advice: null
     /// The user changed something since the last search.
     property bool changed: false
+    /// The filters and options as Devisio chose them, to go back to, and whether the user left them.
+    property string suggestion
+    property bool isEdited: false
     property bool showAll: false
     /// What stands below the price: `offers`, `craft`, `rework`, `compare` or `related`.
     property string tab: "offers"
@@ -187,6 +190,8 @@ Window {
         asking = -1;
         showAll = false;
         tab = "offers";
+        suggestion = JSON.stringify([filters, options]);
+        isEdited = false;
         list.contentY = 0;
         open(event.cursor);
     }
@@ -203,6 +208,8 @@ Window {
         values = {};
         asking = -1;
         changed = true;
+        suggestion = JSON.stringify([filters, options]);
+        isEdited = false;
     }
 
     function showProblem(text: string, cursor: var) {
@@ -239,12 +246,20 @@ Window {
     function searchBase() {
         filters = filters.map(f => Object.assign({}, f, { enabled: false }));
         options = Object.assign({}, options, { any_base: false, min_item_level: item.item_level });
+        isEdited = true;
         search();
+    }
+
+    /// Back to what Devisio chose.
+    function reset() {
+        [filters, options] = JSON.parse(suggestion);
+        search();
+        isEdited = false;
     }
 
     function setOption(name: string, value: var) {
         options = Object.assign({}, options, { [name]: value });
-        changed = true;
+        changed = isEdited = true;
     }
 
     /// A list is open. It can reach out of the frame, and a click beside it closes it.
@@ -420,12 +435,14 @@ Window {
                             RowLayout {
                                 id: fact
                                 required property var modelData
+                                readonly property var limit: fact.modelData[1] ? win.options[fact.modelData[1]] ?? null : null
                                 spacing: 0
                                 Caption {
+                                    readonly property var limit: fact.limit
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     textFormat: Text.StyledText
-                                    text: Texts.t(fact.modelData[0]) + ": <font color=\"" + Theme.text + "\">" + (fact.modelData[2] || "–") + "</font>"
+                                    text: Texts.t(fact.modelData[0]) + ": <font color=\"" + Theme.text + "\">" + (fact.modelData[2] || "–") + "</font>" + (limit === null || win.showsLimits ? "" : "   ≥ " + limit)
                                     color: Theme.dim
                                 }
                                 Outside {
@@ -509,7 +526,7 @@ Window {
                                 FilterRow {
                                     filter: win.filters[line.modelData]
                                     Layout.fillWidth: true
-                                    onEdited: win.changed = true
+                                    onEdited: win.changed = win.isEdited = true
                                     // Only next to a price the same filters gave, and not where a part of it is not worth a search
                                     canAsk: (win.results?.fair?.exalted ?? 0) >= 5 && !win.results.similar && !win.changed && !win.searching && !win.config.off.includes("value")
                                     asking: win.asking === line.modelData
@@ -549,7 +566,9 @@ Window {
                             color: Theme.bad
                             size: 14.5
                         }
-                        RowLayout {
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8 * win.u
                             visible: win.item !== null && !win.item.is_goods
                             readonly property int hiddenCount: win.filters.length - win.shownFilters.length
                             Tick {
@@ -560,12 +579,11 @@ Window {
                             }
                             ActionButton {
                                 quiet: true
-                                visible: win.showAll && (win.item?.can_any_base ?? false)
+                                visible: win.item?.can_any_base ?? false
                                 text: Texts.t("base_only")
                                 hint: Texts.t("base_only_explained")
                                 onClicked: win.searchBase()
                             }
-                            Item { Layout.fillWidth: true }
                             ActionButton {
                                 quiet: true
                                 text: win.showAll ? Texts.t("less") : Texts.t("more", parent.hiddenCount)
@@ -628,6 +646,8 @@ Window {
                 border { width: 1; color: win.results?.reliability === "high" ? Qt.alpha(Theme.good, 0.6) : Theme.edge }
                 ColumnLayout {
                     id: priced
+                    // What the user changed since then makes the price an old one
+                    opacity: win.changed && !win.searching ? 0.4 : 1
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 * win.u }
                     spacing: 5 * win.u
                     Caption {
@@ -674,17 +694,6 @@ Window {
                         PriceTag { text: Texts.t("quick"); price: win.results?.quick }
                         PriceTag { text: Texts.t("estimated"); price: win.results?.fair; main: true }
                         PriceTag { text: Texts.t("high"); price: win.results?.high }
-                    }
-                    // The same in the other currencies, which offers often ask for
-                    Row {
-                        readonly property var others: Texts.otherwise(win.isPaid ? win.insight.traded.price : win.results?.fair ?? null)
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: others.length > 0
-                        spacing: 14 * win.u
-                        Repeater {
-                            model: parent.others
-                            Money { required property var modelData; sign: "="; amount: modelData.amount; kind: modelData.kind; color: Theme.dim; size: 14 }
-                        }
                     }
                     Money {
                         Layout.alignment: Qt.AlignHCenter
@@ -741,6 +750,7 @@ Window {
                     value: win.options.sellers
                     onEdited: value => { win.setOption("sellers", value); win.search(); }
                 }
+                ActionButton { visible: win.isEdited; leftPadding: 9 * win.u; text: "↺"; hint: Texts.t("reset"); Accessible.name: hint; onClicked: win.reset() }
                 ActionButton {
                     text: Texts.t("search")
                     enabled: !win.searching
@@ -943,7 +953,7 @@ Window {
                     enabled: !isDone || canUndo
                     onClicked: win.act(kind)
                 }
-                Act { kind: "loot"; visible: !win.config.off.includes("session") && win.worth !== null && !reworking.isChanged }
+                Act { kind: "loot"; hint: Texts.t("loot_what"); visible: !win.config.off.includes("session") && win.worth !== null && !reworking.isChanged }
                 Act {
                     kind: "hold_item"
                     // A stack in the stash counts by itself, and the button takes that back
@@ -953,8 +963,8 @@ Window {
                     hint: Texts.t(counts === null ? "hold_hint" : counts ? "hold_undo" : "hold_add")
                     visible: !win.config.off.includes("wealth") && (win.item?.is_goods ?? false) && (win.item.stack ?? null) !== null
                 }
-                Act { kind: "watch"; visible: !win.config.off.includes("watch") && !(win.item?.is_goods ?? true) && !reworking.isChanged }
-                Act { kind: "equip"; visible: !win.config.off.includes("gear") && (win.insight?.can_equip ?? false) && !reworking.isChanged }
+                Act { kind: "watch"; hint: Texts.t("watch_what"); visible: !win.config.off.includes("watch") && !(win.item?.is_goods ?? true) && !reworking.isChanged }
+                Act { kind: "equip"; hint: Texts.t("equip_what"); visible: !win.config.off.includes("gear") && (win.insight?.can_equip ?? false) && !reworking.isChanged }
                 Item { Layout.fillWidth: true }
             }
             RowLayout {

@@ -68,6 +68,14 @@ RowLayout {
         Layout.minimumWidth: 70 * row.u
         spacing: 6 * row.u
         Item { Layout.fillWidth: true }
+        // The limits, while their fields are folded away
+        Caption {
+            readonly property var ends: [["≥ ", row.filter.min], ["≤ ", row.filter.max]].filter(([, end]) => end !== null && end !== undefined)
+            visible: tick.checked && row.filter.has_range && ends.length > 0 && Window.window?.showsLimits === false
+            text: ends.map(([sign, end]) => sign + Texts.number(end)).join(" ")
+            size: 13
+            color: Theme.dim
+        }
         Caption {
             id: rune
             // The modifier of a rune says so itself, and of a total the hint tells the part

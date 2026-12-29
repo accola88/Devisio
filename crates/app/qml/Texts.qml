@@ -6,6 +6,8 @@ QtObject {
     property string language: "en"
     /// The worth of a Chaos Orb in Exalted Orbs, or 0.
     property real chaos: 0
+    /// The worth of other currencies in Exalted Orbs, as far as the exchange tells it.
+    property var rates: ({})
     /// The files with the pictures of the currencies, by the name that the trade site has for them.
     property var icons: ({})
     /// The texts of `language` by their key, and the English ones for what a translation lacks. From `texts/*.json`.
@@ -49,13 +51,14 @@ QtObject {
         return value ? number(coins(value)[0]) + " " + coins(value)[1] : "–";
     }
 
-    /// The same worth in the currencies that `price` does not use, as `{ kind, amount }`.
+    /// The same worth in the other currencies, as `{ kind, amount }`, with the most precious one first.
     function otherwise(value: var): var {
         if (!value || value.exalted <= 0)
             return [];
         const own = coins(value)[1];
-        const all = [["div", value.divine ?? 0], ["c", chaos > 1 ? value.exalted / chaos : 0], ["ex", value.exalted]];
-        return all.filter(([kind, worth]) => kind !== own && worth >= 1).map(([kind, worth]) => ({ kind: kind, amount: worth }));
+        const all = Object.assign({}, rates, { ex: 1, c: chaos }, value.divine ? { div: value.exalted / value.divine } : {});
+        return Object.entries(all).filter(([kind, rate]) => kind !== own && rate > 0 && value.exalted / rate >= 0.01)
+            .sort((a, b) => b[1] - a[1]).map(([kind, rate]) => ({ kind: kind, amount: value.exalted / rate }));
     }
 
     /// As short as possible, for a mark on a single cell.
