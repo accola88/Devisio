@@ -41,7 +41,13 @@ pub struct Spot {
     pub page: Option<u64>,
     /// The stack is larger than it can be in a normal cell, so it is the only one in a tab for currency.
     pub is_single: bool,
+    /// It was read with the whole tab for currency, which tells when it is gone.
+    #[serde(default)]
+    pub in_tab: bool,
 }
+
+/// The cells with one currency in the tab for currency. The first is its own, others lie in free ones.
+pub type Cells = Vec<(Spot, u32)>;
 
 impl Spot {
     /// `pages` are the tabs that are still known. The number of another one says nothing any more.
@@ -225,6 +231,25 @@ fn change(before: &Snapshot, now: &Snapshot) -> Option<Change> {
     Some(Change { since: before.time, value, market, parts })
 }
 
+/// Removes these stacks and tells how much they were.
+fn take_out(stacks: &mut Vec<Stack>, is_one: impl Fn(&Stack) -> bool) -> u32 {
+    let old = stacks.iter().filter(|s| is_one(s)).map(|s| s.count).sum();
+    stacks.retain(|s| !is_one(s));
+    old
+}
+
+/// Where there is more than before, older stacks elsewhere were probably put there.
+fn merge(stacks: &mut Vec<Stack>, old: u32, count: u32, time: u64) {
+    let mut grown = if old > 0 { count.saturating_sub(old) } else { 0 };
+    stacks.retain(|s| {
+        let is_merged = s.count <= grown && time.saturating_sub(s.time) > MERGED;
+        if is_merged {
+            grown -= s.count;
+        }
+        !is_merged
+    });
+}
+
 impl Wealth {
     /// The user entered how many of some currencies there are.
     pub fn set(&mut self, league: &str, counts: BTreeMap<String, u32>, time: u64) {
@@ -244,33 +269,38 @@ impl Wealth {
         // The number the user entered was for all of them
         stacks.retain(|s| s.spot.is_some());
         let is_here = |s: &Stack| s.spot.is_some_and(|old| old.is_same(&spot, pages));
-        let old: u32 = stacks.iter().filter(|s| is_here(s)).map(|s| s.count).sum();
-        stacks.retain(|s| !is_here(s));
-        let mut grown = if old > 0 { count.saturating_sub(old) } else { 0 };
-        stacks.retain(|s| {
-            let is_merged = s.count <= grown && time.saturating_sub(s.time) > MERGED;
-            if is_merged {
-                grown -= s.count;
-            }
-            !is_merged
-        });
-        stacks.push(Stack { spot: Some(spot), count, time });
+        // It still belongs to the tab
+        let in_tab = spot.in_tab || stacks.iter().any(|s| is_here(s) && s.spot.is_some_and(|old| old.in_tab));
+        let old = take_out(stacks, is_here);
+        merge(stacks, old, count, time);
+        stacks.push(Stack { spot: Some(Spot { in_tab, ..spot }), count, time });
         before
     }
 
     /// The user looked at the whole tab for currency, which holds all of these. A count of 0 says that a cell is empty. With
     /// `is_all` the tab has nothing else, so what it had before is gone.
-    pub fn take_tab(&mut self, league: &str, counts: &BTreeMap<String, (Spot, u32)>, is_all: bool, pages: &[u64], time: u64) {
-        let held = &self.leagues.entry(league.to_owned()).or_default().held;
-        let is_gone = |(name, stacks): &(&String, &Vec<Stack>)| !counts.contains_key(*name) && stacks.iter().any(|s| s.count > 0 && s.spot.is_some_and(|spot| spot.is_single));
-        let gone: Vec<(String, Spot)> = held
-            .iter()
-            .filter(|entry| is_all && is_gone(entry))
-            .filter_map(|(name, stacks)| Some((name.clone(), stacks.iter().filter_map(|s| s.spot).find(|spot| spot.is_single)?)))
-            .collect();
-        let known: Vec<_> = counts.iter().filter(|(name, (_, count))| *count > 0 || held.get(*name).is_some_and(|stacks| count_of(stacks) > 0)).map(|(name, stack)| (name.clone(), *stack)).collect();
-        for (name, (spot, count)) in known.into_iter().chain(gone.into_iter().map(|(name, spot)| (name, (spot, 0)))) {
-            self.count(league, &name, spot, count, pages, time);
+    pub fn take_tab(&mut self, league: &str, counts: &BTreeMap<String, Cells>, is_all: bool, pages: &[u64], time: u64) {
+        let held = &mut self.leagues.entry(league.to_owned()).or_default().held;
+        let of_tab = |s: &Stack| s.spot.is_some_and(|spot| spot.is_single || spot.in_tab);
+        for (name, stacks) in held.iter_mut().filter(|(name, _)| is_all && !counts.contains_key(*name)) {
+            let spot = stacks.iter().filter(|s| of_tab(s)).find_map(|s| s.spot);
+            if take_out(stacks, of_tab) > 0 {
+                log::debug!("no {name} left in the tab for currency");
+                stacks.push(Stack { spot, count: 0, time });
+            }
+        }
+        for (name, cells) in counts {
+            let count: u32 = cells.iter().map(|(_, count)| count).sum();
+            if count == 0 && held.get(name).is_none_or(|stacks| count_of(stacks) == 0) {
+                continue;
+            }
+            let stacks = held.entry(name.clone()).or_default();
+            // The number the user entered was for all of them
+            stacks.retain(|s| s.spot.is_some());
+            let old = take_out(stacks, |s| of_tab(s) || s.spot.is_some_and(|old| cells.iter().any(|(spot, _)| old.is_same(spot, pages))));
+            merge(stacks, old, count, time);
+            let filled = cells.iter().filter(|(_, cell)| *cell > 0 || count == 0).take(if count == 0 { 1 } else { cells.len() });
+            stacks.extend(filled.map(|(spot, count)| Stack { spot: Some(*spot), count: *count, time }));
         }
     }
 
@@ -412,7 +442,7 @@ mod tests {
     /// The cursor in a normal tab, whose cells are as large as in the game.
     fn cursor(x: f64, y: f64) -> Spot {
         const CELL: f64 = 0.0486;
-        Spot { x, y, is_exact: false, cell: ((x / CELL) as i32, (y / CELL) as i32), page: None, is_single: false }
+        Spot { x, y, is_exact: false, cell: ((x / CELL) as i32, (y / CELL) as i32), page: None, is_single: false, in_tab: false }
     }
 
     fn check(wealth: &mut Wealth, spot: Spot, count: u32, time: u64) -> Vec<Stack> {
@@ -447,10 +477,32 @@ mod tests {
     }
 
     #[test]
+    fn counts_free_cells_of_the_tab_once() {
+        let cell = |x: f64, is_single: bool| Spot { is_exact: true, is_single, in_tab: true, ..cursor(x, 0.7) };
+        let tab = |all: &[(f64, u32)]| BTreeMap::from([("Chaos Orb".to_owned(), all.iter().enumerate().map(|(i, (x, count))| (cell(*x, i == 0), *count)).collect::<Cells>())]);
+        let two = tab(&[(0.1, 5), (0.2, 5)]);
+        // Both checked before
+        let mut wealth = Wealth::default();
+        check(&mut wealth, cursor(0.1, 0.7), 5, NOW);
+        check(&mut wealth, cursor(0.2, 0.7), 5, NOW);
+        for time in [NOW, NOW + 4 * MERGED] {
+            wealth.take_tab("Standard", &two, true, &[], time);
+            assert_eq!(chaos(&wealth), (10, 2));
+        }
+        // Each checked again after the tab
+        check(&mut wealth, cursor(0.2, 0.7), 5, NOW + 4 * MERGED);
+        check(&mut wealth, cursor(0.1, 0.7), 3, NOW + 4 * MERGED);
+        assert_eq!(chaos(&wealth), (8, 2));
+        // All used up, also what was checked since
+        wealth.take_tab("Standard", &BTreeMap::new(), true, &[], NOW + 5 * MERGED);
+        assert_eq!(chaos(&wealth).0, 0);
+    }
+
+    #[test]
     fn takes_over_a_whole_tab() {
         let mut wealth = Wealth::default();
-        let tab = |x: f64| Spot { is_exact: true, is_single: true, ..cursor(x, 0.2) };
-        let counts = |all: &[(&str, f64, u32)]| all.iter().map(|(name, x, count)| ((*name).to_owned(), (tab(*x), *count))).collect::<BTreeMap<_, _>>();
+        let tab = |x: f64| Spot { is_exact: true, is_single: true, in_tab: true, ..cursor(x, 0.2) };
+        let counts = |all: &[(&str, f64, u32)]| all.iter().map(|(name, x, count)| ((*name).to_owned(), vec![(tab(*x), *count)])).collect::<BTreeMap<_, _>>();
         let held = |wealth: &Wealth| -> Vec<(String, u64)> { wealth.leagues["Standard"].held.iter().map(|(name, stacks)| (name.clone(), count_of(stacks))).collect() };
         let list = |all: &[(&str, u64)]| all.iter().map(|(name, count)| ((*name).to_owned(), *count)).collect::<Vec<_>>();
         // One in the inventory, one that was checked in this tab, and an entered number

@@ -2,7 +2,7 @@
 
 use super::{value_of, Cursor, Engine, Event};
 use crate::journal::now;
-use crate::wealth::{Others, Spot, Stack, WealthView};
+use crate::wealth::{Cells, Others, Spot, Stack, WealthView};
 use devisio_core::exchange::Exchange;
 use devisio_core::currency_tab::{self, Cell};
 use devisio_core::grid::{Grid, Layout, Picture};
@@ -89,6 +89,7 @@ impl Engine {
             cell: (cell(x, grid.left), cell(y, grid.top)),
             page: self.pages.open_id(),
             is_single: count > most,
+            in_tab: false,
         };
         Some(Counted { league, name: item.info.ref_name.clone(), spot, count, before: None })
     }
@@ -106,10 +107,10 @@ impl Engine {
         let spot = |cell: &Cell| {
             let place = |at: f64, start: f64| ((at - start) / grid.cell).floor() as i32;
             let (x, y) = (cell.x * size.0, cell.y * size.1);
-            Spot { x: x / size.1, y: cell.y, is_exact: true, cell: (place(x, grid.left), place(y, grid.top)), page: None, is_single: true }
+            Spot { x: x / size.1, y: cell.y, is_exact: true, cell: (place(x, grid.left), place(y, grid.top)), page: None, is_single: false, in_tab: true }
         };
         let (counts, unread) = sum_up(&cells, spot);
-        let taken = counts.values().filter(|(_, count)| *count > 0).count();
+        let taken = counts.values().filter(|cells| cells.iter().any(|(_, count)| *count > 0)).count();
         log::info!("currency tab: {taken} kinds taken over, not read: {unread:?}");
         self.journal.wealth.take_tab(&league, &counts, unread.is_empty(), &self.pages.ids(), now());
         // The last single stack can no longer be taken back
@@ -148,7 +149,7 @@ impl Engine {
     }
 }
 
-type Counts = BTreeMap<String, (Spot, u32)>;
+type Counts = BTreeMap<String, Cells>;
 
 /// How many there are of each currency, and what could not be read. A currency can lie in its own cell and in a free one, so
 /// it only counts when both are clear.
@@ -162,7 +163,9 @@ fn sum_up(cells: &[Cell], spot: impl Fn(&Cell) -> Spot) -> (Counts, Vec<Option<S
     let mut counts = Counts::new();
     for cell in cells.iter().filter(|c| !unread.contains(&c.name)) {
         let (Some(name), Some(count)) = (&cell.name, cell.count) else { continue };
-        counts.entry(name.clone()).or_insert_with(|| (spot(cell), 0)).1 += count;
+        let cells = counts.entry(name.clone()).or_default();
+        let is_single = cells.is_empty();
+        cells.push((Spot { is_single, ..spot(cell) }, count));
     }
     (counts, unread)
 }
@@ -174,7 +177,7 @@ mod tests {
     #[test]
     fn a_currency_counts_only_when_all_of_it_is_read() {
         let cell = |name: Option<&str>, count| Cell { name: name.map(str::to_owned), count, x: 0.1, y: 0.2 };
-        let spot = |_: &Cell| Spot { x: 0.1, y: 0.2, is_exact: true, cell: (0, 0), page: None, is_single: true };
+        let spot = |_: &Cell| Spot { x: 0.1, y: 0.2, is_exact: true, cell: (0, 0), page: None, is_single: false, in_tab: true };
         let cells = [
             cell(Some("Chaos Orb"), Some(5000)),
             cell(Some("Chaos Orb"), Some(12)),
@@ -184,7 +187,7 @@ mod tests {
             cell(None, Some(7)),
         ];
         let (counts, unread) = sum_up(&cells, spot);
-        let counts: Vec<_> = counts.iter().map(|(name, (_, count))| (name.as_str(), *count)).collect();
+        let counts: Vec<_> = counts.iter().map(|(name, cells)| (name.as_str(), cells.iter().map(|(_, count)| count).sum::<u32>())).collect();
         assert_eq!(counts, [("Chaos Orb", 5012), ("Regal Orb", 0)]);
         assert_eq!(unread, [Some("Vaal Orb".to_owned()), None]);
     }
