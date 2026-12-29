@@ -193,6 +193,8 @@ pub enum Event<'a> {
     Config { config: Config, first_start: bool },
     Leagues { leagues: Vec<String> },
     System(SystemView),
+    /// The files with the pictures of the currencies.
+    Icons { files: BTreeMap<&'static str, PathBuf> },
     Update(UpdateView),
     Game { connected: bool, link: String },
     /// A new item.
@@ -293,6 +295,8 @@ struct TradedView {
 #[derive(Debug, Serialize)]
 struct Step {
     name: String,
+    /// The name that the trade site has for it.
+    kind: Option<&'static str>,
     cost: Option<f64>,
 }
 
@@ -416,6 +420,8 @@ pub enum Message {
     Request(Request),
     Game(GameEvent),
     Lists(Box<TradeLists>),
+    /// The pictures of the currencies, and whether none is missing.
+    Icons(BTreeMap<&'static str, PathBuf>, bool),
     /// The leagues and when the site named them.
     Leagues(Vec<String>, u64),
     Command(String),
@@ -458,6 +464,7 @@ struct Engine {
     folder: PathBuf,
     config: Config,
     lists: TradeLists,
+    has_icons: bool,
     leagues: Vec<String>,
     /// When the site told them, or 0.
     leagues_at: u64,
@@ -587,6 +594,7 @@ impl Engine {
             folder,
             config,
             lists: TradeLists::default(),
+            has_icons: false,
             leagues: Vec::new(),
             leagues_at: 0,
             client,
@@ -652,6 +660,7 @@ impl Engine {
         self.apply_autostart();
         self.update_plugins();
         self.show_update();
+        load_icons(self.messages.clone());
         loop {
             let wait = if self.can_work_on_stash() && self.quotes.is_idle() { self.stash.wait(self.config.stash.prices) } else { None };
             let wait = [wait, self.quotes.wait(self.is_loading)].into_iter().flatten().fold(TICK, Duration::min);
@@ -672,6 +681,9 @@ impl Engine {
                         }
                         if self.lists.is_empty() {
                             load_lists(self.client.clone(), self.messages.clone());
+                        }
+                        if !self.has_icons {
+                            load_icons(self.messages.clone());
                         }
                     }
                 }
@@ -744,6 +756,10 @@ impl Engine {
                 self.lists = *lists;
                 self.renew_gear();
                 self.show_gear();
+            }
+            Message::Icons(files, is_complete) => {
+                self.has_icons = is_complete;
+                (self.emit)(Event::Icons { files });
             }
             Message::Leagues(leagues, at) => {
                 (self.leagues, self.leagues_at) = (leagues.clone(), at);
@@ -1428,7 +1444,7 @@ impl Engine {
         }
         if self.is_on("craft") {
             insight.craft = craft(item).filter(|_| insight.can_equip);
-            let step = |name: &&'static str| Step { name: self.local_name(name), cost: self.current_exchange().and_then(|e| value_of(e, name)) };
+            let step = |name: &&'static str| Step { name: self.local_name(name), kind: devisio_core::data::english().goods().find(|b| b.ref_name == **name).and_then(|b| b.trade_tag.as_deref()), cost: self.current_exchange().and_then(|e| value_of(e, name)) };
             insight.steps = insight.craft.iter().flat_map(|c| &c.steps).map(step).collect();
         }
         if self.is_on("gear") {
@@ -1717,6 +1733,7 @@ impl Engine {
         Options {
             sellers: self.config.sellers.clone(),
             any_base: search.any_base,
+            rarity: search.rarity.clone(),
             min_item_level: search.min_item_level,
             min_quality: search.min_quality,
             min_gem_level: search.min_gem_level,
@@ -2130,6 +2147,13 @@ fn stored_leagues(cache: &Store, now: u64) -> Option<(u64, Vec<String>)> {
     let (at, leagues) = cache.load::<(u64, Vec<String>)>(LEAGUES);
     let is_usable = !leagues.is_empty() && at <= now && now - at < LEAGUES_KEPT;
     is_usable.then_some((at, leagues))
+}
+
+fn load_icons(messages: Sender<Message>) {
+    std::thread::spawn(move || {
+        let (files, is_complete) = crate::icons::files(&cache_folder());
+        let _ = messages.send(Message::Icons(files, is_complete));
+    });
 }
 
 /// Gets the lists of the trade site, at most once a day.

@@ -26,6 +26,7 @@ Fold {
             required property var modelData
             /// The chance from which a try pays off, in percent.
             readonly property real chance: modelData.cost !== null && craft.goal !== null && craft.worth !== null && craft.goal > craft.worth ? modelData.cost / (craft.goal - craft.worth) * 100 : NaN
+            Coin { visible: !!step.modelData.kind; kind: step.modelData.kind ?? ""; size: 20 }
             Caption { Layout.fillWidth: true; text: step.modelData.name; size: 14 }
             Caption {
                 visible: !isNaN(step.chance)
@@ -33,13 +34,7 @@ Fold {
                 size: 14
                 color: step.chance > 100 ? Theme.bad : Theme.good
             }
-            Caption {
-                Layout.preferredWidth: 80 * craft.u
-                horizontalAlignment: Text.AlignRight
-                text: step.modelData.cost === null ? "–" : Texts.number(step.modelData.cost) + " ex"
-                size: 14
-                color: Theme.dim
-            }
+            Money { Layout.leftMargin: 10 * craft.u; amount: step.modelData.cost ?? 0; kind: step.modelData.cost === null ? "" : "ex"; size: 14; color: Theme.dim }
         }
     }
     Repeater {

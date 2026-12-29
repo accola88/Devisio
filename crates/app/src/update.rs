@@ -154,7 +154,7 @@ fn is_replaceable(program: &Path, home: &Path) -> bool {
     program.starts_with(home) && !is_built && program.file_name().is_some_and(|name| name == "devisio")
 }
 
-fn get(url: &str, patience: Duration) -> Result<ureq::http::Response<ureq::Body>> {
+pub fn get(url: &str, patience: Duration) -> Result<ureq::http::Response<ureq::Body>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(patience))
         .http_status_as_error(false)

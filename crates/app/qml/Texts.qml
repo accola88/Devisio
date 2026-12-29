@@ -6,6 +6,8 @@ QtObject {
     property string language: "en"
     /// The worth of a Chaos Orb in Exalted Orbs, or 0.
     property real chaos: 0
+    /// The files with the pictures of the currencies, by the name that the trade site has for them.
+    property var icons: ({})
     /// The texts of `language` by their key, and the English ones for what a translation lacks. From `texts/*.json`.
     property var own: ({})
     property var english: ({})
@@ -47,13 +49,13 @@ QtObject {
         return value ? number(coins(value)[0]) + " " + coins(value)[1] : "–";
     }
 
-    /// The same worth in the currencies that `price` does not use.
-    function otherwise(value: var): string {
+    /// The same worth in the currencies that `price` does not use, as `{ kind, amount }`.
+    function otherwise(value: var): var {
         if (!value || value.exalted <= 0)
-            return "";
+            return [];
         const own = coins(value)[1];
         const all = [["div", value.divine ?? 0], ["c", chaos > 1 ? value.exalted / chaos : 0], ["ex", value.exalted]];
-        return all.filter(([kind, worth]) => kind !== own && worth >= 1).map(([kind, worth]) => "= " + amount(worth) + " " + kind).join("   ");
+        return all.filter(([kind, worth]) => kind !== own && worth >= 1).map(([kind, worth]) => ({ kind: kind, amount: worth }));
     }
 
     /// As short as possible, for a mark on a single cell.
@@ -158,6 +160,16 @@ QtObject {
     function duration(seconds: real): string {
         const minutes = Math.floor(seconds / 60);
         return Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0");
+    }
+
+    /// The name that the trade site has for a currency.
+    function kind(name: string): string {
+        return { ex: "exalted", div: "divine", c: "chaos" }[name] ?? name;
+    }
+
+    function icon(name: string): string {
+        const file = icons[kind(name)];
+        return file ? fileUrl(file) : "";
     }
 
     function currency(name: string): string {

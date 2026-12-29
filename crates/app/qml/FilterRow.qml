@@ -18,9 +18,6 @@ RowLayout {
         ? filter.text.replace("#", Texts.number(Math.abs(filter.value))) : filter.text
     readonly property real u: Window.window?.u ?? 1
 
-    /// The field for the highest value, which few need.
-    property bool hasMax: false
-
     spacing: 6 * u
     Tick {
         id: tick
@@ -65,49 +62,54 @@ RowLayout {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: { tick.toggle(); tick.toggled(); } }
     }
-    Caption {
-        id: rune
-        // The modifier of a rune says so itself, and of a total the hint tells the part
-        readonly property bool isWhole: row.filter.tag === "rune" || Math.abs((row.filter.from_runes ?? 0) - (row.filter.value ?? 0)) < 0.01
-        visible: row.filter.from_runes !== null || row.filter.tag === "rune"
-        text: Texts.t(isWhole ? "rune" : "with_rune")
-        color: Theme.rune
-        size: 12.5
-        HoverHandler { id: overRune }
-        Hint { visible: overRune.hovered && !rune.isWhole; text: Texts.t("from_runes", Texts.number(row.filter.from_runes ?? 0)) }
+    // As wide as what stands left of the text, so that this is in the middle
+    RowLayout {
+        Layout.fillWidth: false
+        Layout.minimumWidth: 70 * row.u
+        spacing: 6 * row.u
+        Item { Layout.fillWidth: true }
+        Caption {
+            id: rune
+            // The modifier of a rune says so itself, and of a total the hint tells the part
+            readonly property bool isWhole: row.filter.tag === "rune" || Math.abs((row.filter.from_runes ?? 0) - (row.filter.value ?? 0)) < 0.01
+            visible: row.filter.from_runes !== null || row.filter.tag === "rune"
+            text: Texts.t(isWhole ? "rune" : "with_rune")
+            color: Theme.rune
+            size: 12.5
+            HoverHandler { id: overRune }
+            Hint { visible: overRune.hovered && !rune.isWhole; text: Texts.t("from_runes", Texts.number(row.filter.from_runes ?? 0)) }
+        }
+        ActionButton {
+            quiet: true
+            visible: row.canAsk && row.filter.enabled && !row.worth
+            enabled: !row.asking
+            text: row.asking ? "…" : "+?"
+            Accessible.name: Texts.t("ask_value")
+            onClicked: row.asked()
+            hint: Texts.t("ask_value")
+        }
+        // Only the number, and below the cursor what it means
+        Caption {
+            id: difference
+            visible: !!row.worth
+            text: Texts.difference(row.worth)
+            size: 13.5
+            color: !(row.worth?.price?.exalted > 0) ? Theme.dim : row.worth.is_sure ? Theme.good : Theme.text
+            Accessible.name: text + ". " + Texts.without(row.worth)
+            HoverHandler { id: over }
+            Hint { visible: over.hovered; text: Texts.without(row.worth) + (row.worth?.price ? "\n" + Texts.t("value_note") : "") }
+        }
     }
-    ActionButton {
-        quiet: true
-        visible: row.canAsk && row.filter.enabled && !row.worth
-        enabled: !row.asking
-        text: row.asking ? "…" : "+?"
-        Accessible.name: Texts.t("ask_value")
-        onClicked: row.asked()
-        hint: Texts.t("ask_value")
-    }
-    // Only the number, and below the cursor what it means
-    Caption {
-        id: difference
-        visible: !!row.worth
-        text: Texts.difference(row.worth)
-        size: 13.5
-        color: !(row.worth?.price?.exalted > 0) ? Theme.dim : row.worth.is_sure ? Theme.good : Theme.text
-        Accessible.name: text + ". " + Texts.without(row.worth)
-        HoverHandler { id: over }
-        Hint { visible: over.hovered; text: Texts.without(row.worth) + (row.worth?.price ? "\n" + Texts.t("value_note") : "") }
-    }
-    NumberInput {
-        visible: row.filter.has_range
-        implicitWidth: 50 * row.u
-        value: row.filter.min
-        placeholderText: Texts.t("min")
-        onEdited: value => { row.filter.min = value; row.filter.enabled = tick.checked = true; row.edited(); }
-    }
-    NumberInput {
-        visible: row.filter.has_range && (row.hasMax || row.filter.max !== null)
-        implicitWidth: 50 * row.u
-        value: row.filter.max
-        placeholderText: Texts.t("max")
-        onEdited: value => { row.filter.max = value; row.filter.enabled = tick.checked = true; row.edited(); }
+    Outside {
+        Repeater {
+            model: row.filter.has_range ? ["min", "max"] : []
+            NumberInput {
+                required property string modelData
+                value: row.filter[modelData]
+                color: tick.checked ? Theme.bright : Theme.dim
+                placeholderText: Texts.t(modelData)
+                onEdited: value => { row.filter[modelData] = value; row.filter.enabled = tick.checked = true; row.edited(); }
+            }
+        }
     }
 }

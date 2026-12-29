@@ -25,7 +25,8 @@
 | Goods, modifiers and the bases they fit | `data/goods.json` and `data/mods.json`, made by `tools/update-data.py` | with a new version of the game |
 | Areas, deaths, levels | `Client.txt`, only if the user allows it (`log_file.rs`, `session.rs`) | while the game writes it |
 | Build | a Path of Building code the user pastes (`build.rs`) | on import |
-| Icons of currency | `data/icons.bin`, made by `tools/update-icons.py` from the pictures on web.poecdn.com | with a new version of the game |
+| Pictures of the ten currencies in prices | web.poecdn.com, kept in the cache folder | once, by `icons.rs` |
+| Prints of icons, to read the currency tab | `data/icons.bin`, made by `tools/update-icons.py` from the pictures on web.poecdn.com | with a new version of the game |
 | Bosses | `data/bosses.json`, written from public guides, with names and areas from poe2db.tw | with a new version of the game |
 | Newest version | the releases on GitHub (`update.rs`) | once a day, unless the user switched it off |
 | Keys of the game | its settings file (`game_keys.rs`), only to warn about hotkeys it uses too | with the settings |

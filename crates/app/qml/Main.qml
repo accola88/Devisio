@@ -277,6 +277,9 @@ Item {
             settings.item.problem = Texts.t("save_failed", event.detail);
             openSettings();
             break;
+        case "icons":
+            Texts.icons = event.files;
+            break;
         case "journal":
             companion.item.journal = event;
             break;

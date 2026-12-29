@@ -23,6 +23,9 @@ pub struct FilterEdit {
 pub struct Options {
     pub sellers: String,
     pub any_base: bool,
+    /// One of `trade::RARITIES`, or empty for those that fit the item.
+    #[serde(default)]
+    pub rarity: String,
     pub min_item_level: Option<u32>,
     pub min_quality: Option<i32>,
     pub min_gem_level: Option<u32>,
@@ -134,6 +137,7 @@ pub fn read_options(options: &Options) -> Search {
     Search {
         sellers: read_sellers(&options.sellers),
         any_base: options.any_base,
+        rarity: options.rarity.clone(),
         min_item_level: options.min_item_level,
         min_quality: options.min_quality,
         min_gem_level: options.min_gem_level,

@@ -19,15 +19,12 @@ ColumnLayout {
         size: 13
         color: Theme.dim
     }
-    RowLayout {
+    Money {
         Layout.alignment: Qt.AlignHCenter
-        spacing: 5 * tag.u
-        Caption {
-            text: (tag.main && tag.price ? "≈ " : "") + Texts.price(tag.price)
-            size: tag.main ? 26 : 16
-            font.bold: true
-            color: tag.main ? Theme.bright : Theme.text
-        }
-        Coin { visible: !!tag.price; kind: tag.price ? Texts.coins(tag.price)[1] : ""; size: tag.main ? 17 : 11 }
+        price: tag.price ?? null
+        sign: tag.main && tag.price ? "≈" : ""
+        size: tag.main ? 26 : 16
+        bold: true
+        color: tag.main ? Theme.bright : Theme.text
     }
 }

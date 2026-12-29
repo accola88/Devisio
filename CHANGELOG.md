@@ -7,6 +7,9 @@
   game stays as it was. It works at every resolution; below 1080p more cells stay unread.
 - The price window shows the item like the game does, with the tier and the roll of each modifier, below it the estimated price in
   several currencies, and the offers as a table. Crafting, changing sockets and quality, comparing and related items have tabs.
+- The fields for the limits of the search stand right beside the price window, each next to its line of the item, and fold away with
+  one click. You can choose the rarity that Devisio searches.
+- Prices show the currency pictures of the game. Devisio loads the ten of them once from the server of the game and keeps them.
 - Less text, faster to read:
   - The guide to the endgame bosses shows one boss at a time, with the way, the fight and the loot apart. In the fight each attack
     stands beside what to do then, and in the arena only that lies over the game, whatever guide you chose.

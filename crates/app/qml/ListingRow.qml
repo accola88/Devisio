@@ -20,22 +20,22 @@ Rectangle {
         spacing: 1 * row.u
         RowLayout {
             spacing: 8 * row.u
-            RowLayout {
+            Item {
                 Layout.preferredWidth: 80 * row.u
-                Layout.maximumWidth: 80 * row.u
-                spacing: 5 * row.u
-                Coin { kind: row.listing.currency }
-                Caption {
-                    Layout.fillWidth: true
-                    text: Texts.number(row.listing.amount) + " " + Texts.currency(row.listing.currency)
-                    color: Theme.bright
-                }
+                implicitHeight: asked.implicitHeight
+                Money { id: asked; anchors.verticalCenter: parent.verticalCenter; amount: row.listing.amount; kind: row.listing.currency; color: Theme.bright }
             }
-            Caption {
+            Item {
                 Layout.preferredWidth: 72 * row.u
-                text: row.listing.price && row.listing.currency !== "exalted" ? "≈ " + Texts.number(row.listing.price.exalted) + " ex" : ""
-                color: Theme.dim
-                size: 13
+                Money {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !!row.listing.price && row.listing.currency !== "exalted"
+                    sign: "≈"
+                    amount: row.listing.price?.exalted ?? 0
+                    kind: "exalted"
+                    color: Theme.dim
+                    size: 13
+                }
             }
             Caption {
                 Layout.preferredWidth: (row.listing.stock !== null ? 78 : 44) * row.u

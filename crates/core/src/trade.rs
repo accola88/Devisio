@@ -77,6 +77,8 @@ pub struct Search {
     pub sellers: Sellers,
     /// Search the category instead of the exact base type.
     pub any_base: bool,
+    /// Only items of this rarity: one of `RARITIES`, or empty for those that fit the item.
+    pub rarity: String,
     pub min_item_level: Option<u32>,
     pub min_quality: Option<i32>,
     pub min_gem_level: Option<u32>,
@@ -96,6 +98,8 @@ const HIGHEST_NEED: u32 = 82;
 
 /// The names of the trade site for how long ago something was listed.
 pub const LISTED: &[&str] = &["1day", "3days", "1week", "2weeks", "1month", "2months"];
+/// The last one stands for all three before it.
+pub const RARITIES: &[&str] = &["normal", "magic", "rare", "nonunique"];
 pub const PAID_WITH: &[&str] = &["exalted", "chaos", "divine", "exalted_divine"];
 
 impl Search {
@@ -110,6 +114,7 @@ impl Search {
             sellers: Sellers::Instant,
             // A charm, a tablet and a white item are worth what their base does
             any_base: is_equipment && has_category && !item.in_category(&["Charm", "TowerAugment"]) && item.rarity != Some(Rarity::Normal) && !is_open,
+            rarity: String::new(),
             min_item_level: item.item_level.filter(|l| (item.rarity == Some(Rarity::Normal) || is_open) && *l >= 75).map(|l| if is_open { l.min(HIGHEST_NEED) } else { l }),
             min_quality: item.quality.filter(|q| if is_gem { *q >= 16 } else if item.has_category("Charm") { *q >= 10 } else { *q > 20 && item.rarity != Some(Rarity::Rare) }),
             min_gem_level: item.gem_level.filter(|l| *l >= 19),
@@ -215,6 +220,9 @@ pub fn query(item: &Item, search: &Search, stats: &[StatFilter]) -> Value {
         set(&mut filters, "type_filters", "rarity", json!({ "option": rarity }));
     } else if item.rarity.is_some() && !is_unique {
         set(&mut filters, "type_filters", "rarity", json!({ "option": "nonunique" }));
+    }
+    if RARITIES.contains(&search.rarity.as_str()) && item.rarity.is_some() && !is_unique {
+        set(&mut filters, "type_filters", "rarity", json!({ "option": search.rarity }));
     }
 
     let minimums = [
@@ -843,6 +851,16 @@ mod tests {
         let stat = &body["query"]["stats"][0]["filters"][0];
         assert_eq!(stat["id"], "pseudo.pseudo_total_elemental_resistance");
         assert_eq!(stat["value"]["min"], 35.0);
+    }
+
+    #[test]
+    fn searches_the_rarity_that_the_user_chose() {
+        let item = parse(RING, &TradeLists::default()).unwrap();
+        let asked = |rarity: &str| {
+            let search = Search { rarity: rarity.into(), ..Search::for_item(&item) };
+            query(&item, &search, &[])["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"].clone()
+        };
+        assert_eq!((asked(""), asked("rare"), asked("odd")), (json!("nonunique"), json!("rare"), json!("nonunique")));
     }
 
     #[test]

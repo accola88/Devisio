@@ -282,6 +282,8 @@ pub struct Config {
     /// The size of the interface for each monitor. A missing one gets a size that fits.
     pub scales: BTreeMap<String, f64>,
     pub opacity: f64,
+    /// The fields for the limits of a search stand beside the price window.
+    pub limit_fields: bool,
     /// The side of the chosen monitor: `left`, `center` or `right`.
     pub side: String,
     /// How far below a roll, in percent, a search still accepts listings.
@@ -351,6 +353,7 @@ impl Default for Config {
             monitor: String::new(),
             scales: BTreeMap::new(),
             opacity: 0.96,
+            limit_fields: true,
             side: "center".into(),
             tolerance: 10.0,
             sellers: "instant".into(),

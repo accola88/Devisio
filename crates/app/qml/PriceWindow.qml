@@ -121,9 +121,19 @@ Window {
     /// The name under which the place of this window is remembered.
     readonly property string place: overGame ? "game-" + side : monitor
 
+    /// Right of the frame stand the fields for the limits of the search, each beside its line of the item.
+    readonly property bool hasLimits: item !== null && !item.is_goods
+    /// The user can fold them away.
+    readonly property bool showsLimits: hasLimits && config.limit_fields
+    readonly property real outside: showsLimits ? 128 * u : hasLimits ? 20 * u : 0
+    // Unfolded they must not reach over the edge of the monitor
+    onOutsideChanged: if (visible) put(left, top)
+    /// From the right end of a line of the item to its fields.
+    readonly property real toOutside: 43 * u + 1
+
     /// Puts the frame there, but keeps it on the monitor and its title within reach.
     function put(x: real, y: real) {
-        left = Math.round(Math.max(0, Math.min(width - frame.width, x)));
+        left = Math.round(Math.max(0, Math.min(width - frame.width - outside, x)));
         top = Math.round(Math.max(0, Math.min(room * 0.85, y)));
     }
 
@@ -140,14 +150,14 @@ Window {
             monitor = Desktop.game.monitor ?? Desktop.activeMonitor();
             const area = gameArea(monitor, cursor?.aspect ?? 0);
             // The stash on the left and the inventory on the right are each this wide in the game
-            const panel = Math.max(0, Math.min(0.616 * area.height, area.width - frame.width));
+            const panel = Math.max(0, Math.min(0.616 * area.height, area.width - frame.width - outside));
             side = !cursor || cursor.x > 0.5 ? "right" : "left";
-            x = side === "left" ? area.x + panel : area.x + area.width - panel - frame.width;
+            x = side === "left" ? area.x + panel : area.x + area.width - panel - frame.width - outside;
             y = area.y + area.height * 0.03;
         } else {
             monitor = fixedMonitor();
             side = config.side;
-            x = side === "left" ? 16 * u : side === "right" ? width - frame.width - 16 * u : (width - frame.width) / 2;
+            x = side === "left" ? 16 * u : side === "right" ? width - frame.width - outside - 16 * u : (width - frame.width - outside) / 2;
             y = room * 0.03;
         }
         const moved = config.moved[place] ?? [0, 0];
@@ -239,10 +249,12 @@ Window {
 
     /// A list is open. It can reach out of the frame, and a click beside it closes it.
     property bool isUnfolded: false
-    readonly property rect frameArea: Qt.rect(left, top, frame.width, frame.height)
-    readonly property rect inputArea: isUnfolded ? Qt.rect(0, 0, 0, 0) : frameArea
-    onInputAreaChanged: Desktop.setInputArea(win, inputArea)
-    Component.onCompleted: Desktop.setInputArea(win, inputArea)
+    readonly property rect frameArea: Qt.rect(left, top, frame.width + outside, frame.height)
+    /// Below the last field the game gets the mouse.
+    readonly property rect fieldArea: Qt.rect(left + frame.width, top, outside, !showsLimits ? handle.y + handle.height : Math.max(0, Math.min(frame.height, sheet.y + sheet.height + 16 * u - list.contentY)))
+    readonly property var inputAreas: isUnfolded ? [Qt.rect(0, 0, width, height)] : [Qt.rect(left, top, frame.width, frame.height)].concat(hasLimits ? [fieldArea] : [])
+    onInputAreasChanged: Desktop.setInputAreas(win, inputAreas, inputAreas)
+    Component.onCompleted: Desktop.setInputAreas(win, inputAreas, inputAreas)
 
     Frame {
         id: frame
@@ -250,6 +262,23 @@ Window {
         y: win.top
         width: Math.round(470 * win.u)
         height: Math.min(Math.ceil(content.implicitHeight + 32 * win.u), Math.round(win.room * 0.97 - win.top))
+        // Folds the fields beside it
+        Rectangle {
+            id: handle
+            visible: win.hasLimits
+            x: parent.width - 1
+            y: 46 * win.u
+            width: 18 * win.u
+            height: 40 * win.u
+            color: overHandle.hovered ? Theme.raised : Theme.ground
+            border { width: 1; color: overHandle.hovered ? Theme.bright : Theme.gold }
+            Caption { anchors.centerIn: parent; text: win.showsLimits ? "«" : "»"; color: overHandle.hovered ? Theme.bright : Theme.gold; size: 17 }
+            HoverHandler { id: overHandle; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: win.changedSetting("limit_fields", !win.config.limit_fields) }
+            Accessible.role: Accessible.Button
+            Accessible.name: Texts.t("limit_fields")
+            Hint { visible: overHandle.hovered; text: Texts.t("limit_fields") }
+        }
         focus: true
         Keys.onEscapePressed: win.hide()
         Keys.onReturnPressed: win.search()
@@ -272,20 +301,24 @@ Window {
     Flickable {
         id: list
         parent: frame
-        anchors { fill: parent; margins: 16 * win.u }
+        // Wider than the frame, for the fields beside it
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 16 * win.u }
+        width: frame.width - 32 * win.u + (win.showsLimits ? 16 * win.u + win.outside : 0)
         contentHeight: content.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // Only the wheel and the bar scroll, since dragging moves the window
         acceptedButtons: Qt.NoButton
         ScrollBar.vertical: ScrollBar {
+            parent: frame
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 16 * win.u }
             policy: list.contentHeight > list.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
             contentItem: Rectangle { implicitWidth: 3 * win.u; color: Theme.gold }
         }
 
         ColumnLayout {
             id: content
-            width: list.width - 10 * win.u
+            width: frame.width - 42 * win.u
             spacing: 7 * win.u
 
             // What the window is, and its buttons
@@ -304,6 +337,7 @@ Window {
             }
             // The item as the game shows it
             Rectangle {
+                id: sheet
                 visible: win.item !== null
                 Layout.fillWidth: true
                 implicitHeight: card.implicitHeight + (win.item?.is_goods ? 2 : 10 * win.u)
@@ -351,25 +385,60 @@ Window {
                     }
                     ColumnLayout {
                         // Goods have a name and nothing else
-                        visible: !win.item?.is_goods || facts.text !== ""
+                        visible: !win.item?.is_goods
                         Layout.fillWidth: true
                         Layout.leftMargin: 9 * win.u
                         Layout.rightMargin: 9 * win.u
                         spacing: 5 * win.u
-                        Caption {
-                            id: facts
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            visible: text !== ""
-                            size: 14
-                            color: Theme.dim
-                            text: {
-                                const i = win.item;
-                                if (!i)
-                                    return "";
-                                const parts = [["level", i.item_level], ["gem", i.gem_level], ["tier", i.map_tier], ["quality", i.quality], ["sockets", win.hasRuneSockets ? null : i.sockets]];
-                                return parts.filter(p => p[1]).map(p => Texts.t(p[0]) + " " + p[1]).join("  ·  ");
+                        RowLayout {
+                            visible: win.hasLimits && rarity.name !== ""
+                            spacing: 0
+                            Caption {
+                                id: rarity
+                                readonly property string name: win.item?.rarity ?? ""
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                textFormat: Text.StyledText
+                                text: Texts.t("rarity") + ": <font color=\"" + banner.tone + "\">" + (name ? Texts.t("rarity_" + name.toLowerCase()) : "") + "</font>"
+                                color: Theme.dim
+                            }
+                            Outside {
+                                Choice {
+                                    // A unique is searched by its name
+                                    visible: rarity.name !== "Unique"
+                                    implicitWidth: 120 * win.u
+                                    implicitHeight: 23 * win.u
+                                    model: [["", "automatic"], ["nonunique", "rarity_any"], ["normal", "rarity_normal"], ["magic", "rarity_magic"], ["rare", "rarity_rare"]].map(([value, text]) => ({ value: value, text: Texts.t(text) }))
+                                    value: win.options.rarity ?? ""
+                                    onEdited: value => win.setOption("rarity", value)
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: win.item ? [["tier", "", win.item.map_tier], ["level", "min_item_level", win.item.item_level], ["quality", "min_quality", win.item.quality],
+                                ["gem", "min_gem_level", win.item.gem_level], ["sockets", "min_sockets", win.hasRuneSockets ? null : win.item.sockets]].filter(f => f[2] || (f[0] === "level" && win.item.is_looked_up && win.item.rarity === "Normal")) : []
+                            RowLayout {
+                                id: fact
+                                required property var modelData
+                                spacing: 0
+                                Caption {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.StyledText
+                                    text: Texts.t(fact.modelData[0]) + ": <font color=\"" + Theme.text + "\">" + (fact.modelData[2] || "–") + "</font>"
+                                    color: Theme.dim
+                                }
+                                Outside {
+                                    visible: win.hasLimits && fact.modelData[1] !== ""
+                                    NumberInput {
+                                        least: 0
+                                        readonly property var current: win.options[fact.modelData[1]] ?? null
+                                        placeholderText: Texts.t("min")
+                                        onCurrentChanged: value = current
+                                        Component.onCompleted: value = current
+                                        onEdited: value => win.setOption(fact.modelData[1], value === null ? null : Math.round(value))
+                                    }
+                                }
                             }
                         }
                         RowLayout {
@@ -388,13 +457,15 @@ Window {
                                 size: 14.5
                                 TapHandler { onTapped: { countsSockets.toggle(); countsSockets.toggled(); } }
                             }
-                            NumberInput {
-                                least: 0
-                                readonly property var current: win.options.min_sockets ?? null
-                                placeholderText: Texts.t("min")
-                                onCurrentChanged: value = current
-                                Component.onCompleted: value = current
-                                onEdited: value => win.setOption("min_sockets", value === null ? null : Math.round(value))
+                            Outside {
+                                NumberInput {
+                                    least: 0
+                                    readonly property var current: win.options.min_sockets ?? null
+                                    placeholderText: Texts.t("min")
+                                    onCurrentChanged: value = current
+                                    Component.onCompleted: value = current
+                                    onEdited: value => win.setOption("min_sockets", value === null ? null : Math.round(value))
+                                }
                             }
                         }
                         Repeater {
@@ -416,7 +487,7 @@ Window {
                                         text: rune.modelData.effect + (rune.modelData.is_sure ? "" : "\n" + Texts.t("runes_guess"))
                                     }
                                 }
-                                Caption { visible: rune.modelData.price !== null; text: Texts.price(rune.modelData.price); size: 13; color: Theme.dim }
+                                Money { visible: rune.modelData.price !== null; price: rune.modelData.price; size: 13; color: Theme.dim }
                             }
                         }
                         Rule { Layout.fillWidth: true; visible: win.shownFilters.length > 0 }
@@ -437,7 +508,6 @@ Window {
                                 Rule { Layout.fillWidth: true; opacity: 0.5; visible: line.index > 0 && line.before !== undefined && line.part(line.before) !== line.part(line.modelData) }
                                 FilterRow {
                                     filter: win.filters[line.modelData]
-                                    hasMax: win.showAll
                                     Layout.fillWidth: true
                                     onEdited: win.changed = true
                                     // Only next to a price the same filters gave, and not where a part of it is not worth a search
@@ -498,31 +568,23 @@ Window {
                             Item { Layout.fillWidth: true }
                             ActionButton {
                                 quiet: true
-                                text: win.showAll ? Texts.t("less") : parent.hiddenCount > 0 ? Texts.t("more", parent.hiddenCount) : Texts.t("min") + " – " + Texts.t("max")
+                                text: win.showAll ? Texts.t("less") : Texts.t("more", parent.hiddenCount)
+                                visible: win.showAll || parent.hiddenCount > 0
                                 onClicked: win.showAll = !win.showAll
                             }
                         }
-                        GridLayout {
-                            visible: win.item !== null && !win.item.is_goods
-                            columns: 4
-                            columnSpacing: 8 * win.u
-                            rowSpacing: 5 * win.u
-                            Repeater {
-                                model: [["level", "min_item_level", win.item?.item_level], ["quality", "min_quality", win.item?.quality],
-                                    ["gem", "min_gem_level", win.item?.gem_level], ["sockets", "min_sockets", win.hasRuneSockets ? null : win.item?.sockets]].filter(o => o[2] || (o[0] === "level" && win.item?.is_looked_up && win.item.rarity === "Normal")).concat(win.hasLimit ? [["max_price", "max_price"]] : [])
-                                RowLayout {
-                                    required property var modelData
-                                    Layout.columnSpan: 2
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    Caption { Layout.fillWidth: true; text: parent.modelData[0] === "max_price" ? Texts.t("max_price") : Texts.t(parent.modelData[0]) + " " + Texts.t("min"); size: 14; color: Theme.dim }
-                                    NumberInput {
-                                        least: 0
-                                        readonly property var current: win.options[parent.modelData[1]] ?? null
-                                        onCurrentChanged: value = current
-                                        Component.onCompleted: value = current
-                                        onEdited: value => win.setOption(parent.modelData[1], value === null || parent.modelData[0] === "max_price" ? value : Math.round(value))
-                                    }
+                        RowLayout {
+                            visible: win.hasLimits && win.hasLimit
+                            spacing: 0
+                            Caption { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: Texts.t("max_price"); color: Theme.dim }
+                            Outside {
+                                NumberInput {
+                                    least: 0
+                                    unit: "ex"
+                                    readonly property var current: win.options.max_price ?? null
+                                    onCurrentChanged: value = current
+                                    Component.onCompleted: value = current
+                                    onEdited: value => win.setOption("max_price", value)
                                 }
                             }
                         }
@@ -586,11 +648,11 @@ Window {
                             PriceTag { text: Texts.t("traded"); price: paid.traded?.price; main: true }
                             PriceTag { text: Texts.t("high_day"); price: paid.traded?.high }
                         }
-                        Caption {
-                            Layout.fillWidth: true
+                        Money {
+                            Layout.alignment: Qt.AlignHCenter
                             visible: !!paid.traded?.stack
-                            horizontalAlignment: Text.AlignHCenter
-                            text: Texts.t("stack") + ": " + Texts.price(paid.traded?.stack)
+                            sign: Texts.t("stack") + ":"
+                            price: paid.traded?.stack ?? null
                         }
                         Caption {
                             Layout.fillWidth: true
@@ -614,20 +676,21 @@ Window {
                         PriceTag { text: Texts.t("high"); price: win.results?.high }
                     }
                     // The same in the other currencies, which offers often ask for
-                    Caption {
-                        readonly property var price: win.isPaid ? win.insight.traded.price : win.results?.fair ?? null
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        visible: text !== ""
-                        text: Texts.otherwise(price)
-                        color: Theme.dim
-                        size: 13.5
+                    Row {
+                        readonly property var others: Texts.otherwise(win.isPaid ? win.insight.traded.price : win.results?.fair ?? null)
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: others.length > 0
+                        spacing: 14 * win.u
+                        Repeater {
+                            model: parent.others
+                            Money { required property var modelData; sign: "="; amount: modelData.amount; kind: modelData.kind; color: Theme.dim; size: 14 }
+                        }
                     }
-                    Caption {
-                        Layout.fillWidth: true
+                    Money {
+                        Layout.alignment: Qt.AlignHCenter
                         visible: !!win.results?.stack && !paid.visible
-                        horizontalAlignment: Text.AlignHCenter
-                        text: Texts.t("stack") + ": " + Texts.price(win.results?.stack)
+                        sign: Texts.t("stack") + ":"
+                        price: win.results?.stack ?? null
                     }
                     Caption {
                         Layout.fillWidth: true

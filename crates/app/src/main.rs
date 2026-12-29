@@ -3,6 +3,7 @@
 mod ai;
 mod bridge;
 mod engine;
+mod icons;
 mod instance;
 mod journal;
 mod mcp;
