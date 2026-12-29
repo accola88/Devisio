@@ -136,7 +136,6 @@ ColumnLayout {
                 onClicked: { tab.host.request({ kind: "add_loot", name: name.text.trim(), value: value.value }); name.clear(); value.value = null; value.show(); }
             }
         }
-        Caption { Layout.fillWidth: true; text: Texts.t("loot_hint"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
     }
 
     Rows {

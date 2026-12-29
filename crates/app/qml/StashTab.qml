@@ -29,8 +29,8 @@ ColumnLayout {
 
     Caption {
         Layout.fillWidth: true
-        visible: !tab.stash?.ready || tab.names.length === 0
-        text: Texts.t("stash_explained", tab.settings.key)
+        visible: tab.settings.account === ""
+        text: Texts.t("stash_first")
         color: Theme.dim
         wrapMode: Text.Wrap
     }

@@ -80,7 +80,6 @@ ColumnLayout {
             }
         }
     }
-    Caption { Layout.fillWidth: true; visible: tab.session.table.length > 0; text: Texts.t("level_explained"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
     Rule { Layout.fillWidth: true }
 
     Caption { text: Texts.t("over_the_game"); font.family: Theme.title; size: 16; color: Theme.bright }

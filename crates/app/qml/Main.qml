@@ -458,11 +458,9 @@ Item {
             gameArea: root.gameArea
             stopwatch: watch
             place: companion.item?.journal?.session.place ?? null
-            steps: {
-                const guide = companion.item?.guide;
-                const isWanted = !root.config.off.includes("guide") && root.config.guide.over_game && guide?.is_here;
-                return isWanted ? guide.now.map(number => guide.steps[number]) : [];
-            }
+            readonly property var guide: !root.config.off.includes("guide") && root.config.guide.over_game ? companion.item?.guide ?? null : null
+            steps: guide?.is_here && !guide.arena ? guide.now.map(number => guide.steps[number]) : []
+            moves: guide?.arena?.moves ?? []
             on: root.on && root.connected
             withValues: !root.config.off.includes("hud")
         }

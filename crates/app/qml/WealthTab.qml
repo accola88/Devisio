@@ -50,25 +50,6 @@ ColumnLayout {
         }
         Caption { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: change.text; size: 13; color: tab.part === change.name || change.amount && over.hovered ? Theme.bright : Theme.dim }
     }
-    /// A word to choose, underlined while it is chosen.
-    component Choose: Item {
-        id: choose
-        property string text
-        property bool current
-        signal chosen()
-        implicitWidth: word.implicitWidth
-        implicitHeight: word.implicitHeight + 3 * tab.u
-        Accessible.role: Accessible.RadioButton
-        Accessible.name: text
-        Accessible.checked: current
-        activeFocusOnTab: true
-        Keys.onSpacePressed: chosen()
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: choose.chosen() }
-        Caption { id: word; text: choose.text; size: 14; color: choose.current || hover.hovered || choose.activeFocus ? Theme.bright : Theme.dim }
-        Rectangle { visible: choose.current; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.gold }
-    }
-
     RowLayout {
         spacing: 10 * tab.u
         ColumnLayout {
@@ -112,14 +93,6 @@ ColumnLayout {
             onToggled: tab.host.changed("count_currency", checked)
             Hint { visible: parent.hovered; text: Texts.t("wealth_count_hint", tab.key) }
         }
-    }
-    Caption {
-        Layout.fillWidth: true
-        visible: tab.part === "currency" && tab.wealth.held.length > 0
-        text: Texts.t("wealth_tab", tab.host.config.stash.key)
-        size: 13
-        color: Theme.dim
-        wrapMode: Text.Wrap
     }
     Rows {
         Layout.fillWidth: true

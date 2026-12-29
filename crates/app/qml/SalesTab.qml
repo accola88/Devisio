@@ -25,13 +25,6 @@ ColumnLayout {
         return new Date().setHours(0, 0, 0, 0) / 1000;
     }
 
-    Caption {
-        Layout.fillWidth: true
-        text: Texts.t(tab.host.config.stash.account ? "sales_explained" : "sales_no_account")
-        color: Theme.dim
-        size: 13
-        wrapMode: Text.Wrap
-    }
     RowLayout {
         visible: tab.sales.length > 0
         Figure { text: Texts.t("sales_today"); value: tab.sum(tab.dayStart(), false); shade: Theme.bright }
@@ -74,7 +67,7 @@ ColumnLayout {
     Rows {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        hint: Texts.t("sales_empty")
+        hint: Texts.t(tab.host.config.stash.account ? "sales_empty" : "sales_no_account")
         model: tab.sales
         delegate: Rectangle {
             id: row

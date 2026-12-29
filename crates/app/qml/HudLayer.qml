@@ -18,6 +18,8 @@ Window {
     required property var place
     /// The steps of the guide to do now.
     property var steps: []
+    /// What the boss of this arena does and what to do then, as pairs.
+    property var moves: []
     required property bool on
     /// The experience and the stopwatch belong to a module of their own.
     property bool withValues: true
@@ -27,7 +29,7 @@ Window {
     readonly property real u: scaleFor(monitor || Screen.name, Screen.height)
     readonly property bool hasTime: withValues && settings.stopwatch && (stopwatch.running || stopwatch.seconds > 0)
     readonly property bool hasPlace: withValues && settings.experience && place !== null
-    readonly property bool wanted: on && (hasTime || hasPlace || steps.length > 0)
+    readonly property bool wanted: on && (hasTime || hasPlace || steps.length > 0 || moves.length > 0)
     readonly property int inset: Math.round(settings.side === "left" ? area.x + area.width * 0.2 : settings.side === "right" ? area.x + area.width * 0.8 - width : area.x + (area.width - width) / 2)
 
     width: Math.ceil(content.implicitWidth + 20 * u)
@@ -85,8 +87,15 @@ Window {
                     color: win.stopwatch.running ? Theme.bright : Theme.dim
                 }
             }
+            Moves {
+                visible: win.moves.length > 0
+                Layout.preferredWidth: 430 * win.u
+                pairs: win.moves
+                size: 14
+                spacing: 5 * win.u
+            }
             Repeater {
-                model: win.steps.slice(0, 3)
+                model: win.moves.length > 0 ? [] : win.steps.slice(0, 3)
                 Caption {
                     required property var modelData
                     // So wide that a step takes two lines at most

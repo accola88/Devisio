@@ -14,7 +14,6 @@ ColumnLayout {
         host.changed("pictures", Object.assign({}, settings, { [field]: value }));
     }
 
-    Caption { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.dim; size: 14; text: Texts.t("pictures_explained") }
     RowLayout {
         spacing: 8 * tab.u
         ActionButton {

@@ -41,7 +41,7 @@ The pictures show test data.
 - Adds up the resistances, attributes and life of all your gear, shows what is missing, and what would change with a new item.
   With a build from Path of Building it counts the passive tree too, and the search for upgrades keeps to your budget.
 - Leads through the campaign step by step, over the game if you like, with every permanent reward. A second guide has the way
-  to 15 bosses of the endgame, and shows what matters in the fight when you enter the arena. You can
+  to 16 bosses of the endgame, and shows what matters in the fight when you enter the arena. You can
   [write your own guides](docs/GUIDES.md) and share them.
 - Keeps searches in folders and opens them again, shows prices of goods over 30 days, and compares what your farming
   strategies bring per hour. Counts your maps by level and your fights against bosses, with deaths and times.

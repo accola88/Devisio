@@ -9,6 +9,8 @@ use std::sync::LazyLock;
 /// More than any guide needs, so that a wrong file cannot stop the program.
 const MOST_STEPS: usize = 2000;
 const LONGEST: usize = 1000;
+/// In each list of a step.
+const MOST_LINES: usize = 50;
 
 /// A text in both languages of the interface, or the same one for both.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -41,6 +43,24 @@ impl Words {
     }
 }
 
+/// What a boss does, and what the player does then.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Move {
+    pub sign: Words,
+    pub answer: Words,
+}
+
+/// What the damage of a boss is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Damage {
+    Physical,
+    Fire,
+    Cold,
+    Lightning,
+    Chaos,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     /// Names the step for the progress. Without one it is its number.
@@ -54,16 +74,38 @@ pub struct Step {
     /// Who waits there alone. The fights in this area are counted under the name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boss: Option<Words>,
+    /// The name of a boss without an area of its own, whose fights nobody can count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<Words>,
     /// The name of the place.
     #[serde(default)]
     pub place: Words,
     pub text: Words,
+    /// The most frequent first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage: Vec<Damage>,
+    /// How to get there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub way: Vec<Words>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moves: Vec<Move>,
+    /// What can drop.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loot: Vec<Words>,
     /// What the character keeps for good.
     #[serde(default)]
     pub reward: Option<Words>,
     /// The way goes on without it.
     #[serde(default)]
     pub optional: bool,
+}
+
+impl Step {
+    /// All its texts.
+    fn words(&self) -> impl Iterator<Item = &Words> {
+        let moves = self.moves.iter().flat_map(|m| [&m.sign, &m.answer]);
+        [&self.place, &self.text].into_iter().chain(&self.reward).chain(&self.boss).chain(&self.title).chain(&self.way).chain(&self.loot).chain(moves)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -127,8 +169,8 @@ impl Guide {
         if guide.steps.is_empty() {
             return Err(GuideError::Empty);
         }
-        let texts = |s: &Step| [s.place.longest(), s.text.longest(), s.reward.as_ref().map_or(0, Words::longest), s.id.len(), s.area.len()];
-        let is_long = |s: &Step| texts(s).iter().any(|length| *length > LONGEST);
+        let is_long = |s: &Step| s.id.len() > LONGEST || s.area.len() > LONGEST || s.words().any(|words| words.longest() > LONGEST)
+            || [s.way.len(), s.moves.len(), s.loot.len()].iter().any(|count| *count > MOST_LINES);
         if guide.steps.len() > MOST_STEPS || guide.steps.iter().any(is_long) || guide.name.longest() > LONGEST || guide.about.longest() > LONGEST {
             return Err(GuideError::TooLong);
         }
@@ -274,9 +316,9 @@ mod tests {
         let guide = built_in("bosses").unwrap();
         assert!(guide.is_collection() && !campaign().is_collection());
         for step in &guide.steps {
-            for words in [&step.place, &step.text].into_iter().chain(&step.reward) {
-                assert!(matches!(words, Words::Both { de, en } if !de.is_empty() && !en.is_empty()), "{step:?}");
-            }
+            assert!(step.words().all(|words| matches!(words, Words::Both { de, en } if !de.is_empty() && !en.is_empty())), "{step:?}");
+            assert!(step.boss.is_some() != step.title.is_some() && (step.boss.is_none() || !step.area.is_empty()), "{step:?}");
+            assert!(!step.damage.is_empty() && !step.way.is_empty() && !step.moves.is_empty() && !step.loot.is_empty(), "{step:?}");
         }
         let mut at = Progress::default();
         assert!(at.enter(guide, "MapUberBoss_Monolith") && at.done.is_empty());
@@ -297,9 +339,7 @@ mod tests {
     fn the_own_guide_is_complete() {
         let guide = campaign();
         for step in &guide.steps {
-            for words in [&step.place, &step.text].into_iter().chain(&step.reward) {
-                assert!(matches!(words, Words::Both { de, en } if !de.is_empty() && !en.is_empty()), "{step:?}");
-            }
+            assert!(step.words().all(|words| matches!(words, Words::Both { de, en } if !de.is_empty() && !en.is_empty())), "{step:?}");
             assert!((1..=9).contains(&step.act) && step.area.starts_with('G'), "{step:?}");
         }
         assert!(guide.steps.windows(2).all(|w| w[0].act <= w[1].act));

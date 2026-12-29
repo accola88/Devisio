@@ -1,7 +1,7 @@
 //! The guide through the campaign, or one the user wrote, and how far the player is.
 
 use super::{Engine, Event};
-use devisio_core::guide::{built_in, campaign, AllProgress, Guide, Progress};
+use devisio_core::guide::{built_in, campaign, AllProgress, Damage, Guide, Progress, Step, Words};
 use devisio_core::store::{data_folder, private_folder};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -30,6 +30,10 @@ pub struct GuideView<'a> {
     now: Vec<usize>,
     /// The player is in an area of this guide.
     is_here: bool,
+    /// The boss of the arena the player is in, beaten before or not, and whatever guide is chosen.
+    arena: Option<StepView<'a>>,
+    /// A guide to bosses, which come one at a time.
+    has_bosses: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -41,6 +45,33 @@ struct StepView<'a> {
     reward: Option<&'a str>,
     optional: bool,
     done: bool,
+    /// The name of a boss, or empty.
+    boss: &'a str,
+    damage: &'a [Damage],
+    way: Vec<&'a str>,
+    /// What the boss does and what to do then.
+    moves: Vec<[&'a str; 2]>,
+    loot: Vec<&'a str>,
+}
+
+impl<'a> StepView<'a> {
+    fn of(step: &'a Step, language: &str, is_done: bool, is_collection: bool) -> Self {
+        let words = |words: &'a [Words]| words.iter().map(|w| w.get(language)).collect();
+        Self {
+            id: &step.id,
+            act: step.act,
+            place: step.place.get(language),
+            text: step.text.get(language),
+            reward: step.reward.as_ref().map(|r| r.get(language)),
+            optional: step.optional && !is_collection,
+            done: is_done,
+            boss: step.boss.as_ref().or(step.title.as_ref()).map_or("", |b| b.get(language)),
+            damage: &step.damage,
+            way: words(&step.way),
+            moves: step.moves.iter().map(|m| [m.sign.get(language), m.answer.get(language)]).collect(),
+            loot: words(&step.loot),
+        }
+    }
 }
 
 fn folder() -> PathBuf {
@@ -94,15 +125,11 @@ impl Engine {
         let with_optional = self.config.guide.optional || guide.is_collection();
         let now: Vec<&str> = guide.now(progress, area, with_optional).iter().map(|s| s.id.as_str()).collect();
         let is_collection = guide.is_collection();
-        let steps = guide.steps.iter().map(|step| StepView {
-            id: &step.id,
-            act: step.act,
-            place: step.place.get(language),
-            text: step.text.get(language),
-            reward: step.reward.as_ref().map(|r| r.get(language)),
-            optional: step.optional && !is_collection,
-            done: progress.done.contains(&step.id),
-        });
+        let steps = guide.steps.iter().map(|step| StepView::of(step, language, progress.done.contains(&step.id), is_collection));
+        let is_here = |step: &&Step| !area.is_empty() && step.area == *area;
+        let own = guide.steps.iter().find(is_here);
+        // The fight in an arena matters more than the way through the campaign, but a guide of the user goes first
+        let arena = own.or_else(|| built_in("bosses")?.steps.iter().find(is_here)).filter(|step| !step.moves.is_empty());
         (self.emit)(Event::Guide(Box::new(GuideView {
             name: guide.name.get(language),
             about: guide.about.get(language),
@@ -110,7 +137,9 @@ impl Engine {
             folder: folder().display().to_string(),
             steps: steps.collect(),
             now: guide.steps.iter().enumerate().filter(|(_, s)| now.contains(&s.id.as_str())).map(|(i, _)| i).collect(),
-            is_here: guide.steps.iter().any(|s| s.area == *area && !area.is_empty()),
+            is_here: own.is_some(),
+            arena: arena.map(|step| StepView::of(step, language, false, true)),
+            has_bosses: guide.steps.iter().any(|s| !s.moves.is_empty()),
         })));
     }
 

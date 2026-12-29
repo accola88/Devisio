@@ -48,7 +48,6 @@ ColumnLayout {
         Caption { visible: tab.hasGems; text: Texts.t("gem") + " " + Texts.t("min"); size: 14; color: Theme.dim }
         NumberInput { id: level; visible: tab.hasGems; least: 1; implicitHeight: 27 * tab.u; onEdited: number => value = number }
     }
-    Caption { Layout.fillWidth: true; text: Texts.t("search_explained"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
     Rows {
         Layout.fillWidth: true
         Layout.fillHeight: true

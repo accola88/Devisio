@@ -43,9 +43,6 @@ ColumnLayout {
         active: tab.part === "strategies"
         sourceComponent: StrategyView { host: tab.host }
     }
-    Caption {
-        visible: tab.part === "danger"
-        Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.dim; size: 14; text: Texts.t("maps_explained") }
     SettingRow {
         visible: tab.part === "danger"
         text: Texts.t("k_map")

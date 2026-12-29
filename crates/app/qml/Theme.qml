@@ -50,6 +50,10 @@ QtObject {
         return { fine: dim, careful: warn, avoid: bad }[name] ?? text;
     }
 
+    function damage(kind: string): color {
+        return { physical: "#b9a98a", fire: bad, cold: rune, lightning: stat, chaos: "#c07ab8" }[kind] ?? text;
+    }
+
     function rarity(name: string): color {
         return { Normal: "#d6d0c4", Magic: "#9aa0ff", Rare: "#f5ec7a", Unique: "#d0763a" }[name] ?? "#7cc7bf";
     }

@@ -15,7 +15,6 @@ ColumnLayout {
     readonly property real column: Math.min(84 * u, (width - 160 * u) / Math.max(1, levels.length))
     spacing: 6 * u
 
-    Caption { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.dim; size: 14; text: Texts.t("yield_explained") }
     Row {
         visible: view.names.length > 0
         Item { width: view.width - 8 * view.u - view.levels.length * view.column; height: 1 }

@@ -8,7 +8,6 @@ ColumnLayout {
     readonly property real u: host.u
     spacing: 8 * u
 
-    Caption { Layout.fillWidth: true; text: Texts.t("widgets_explained"); size: 14; color: Theme.dim; wrapMode: Text.Wrap }
     Repeater {
         model: tab.host.widgets
         ColumnLayout {

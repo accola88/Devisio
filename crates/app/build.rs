@@ -7,6 +7,7 @@ const QML: &[&str] = &[
     "GearTab", "MapsTab", "AtlasView", "NotesTab", "StashLayer", "StashTab", "SalesTab", "YieldView", "PicturesTab", "PictureLayer",
     "AnointRow", "FoundRow", "ThingRow", "ThingList", "ReworkFold", "SearchTab", "TextsTab", "TextsWindow", "Stopwatch", "HudLayer", "HudTab", "SpotMarks",
     "GuideTab", "StrategyView", "PluginsTab", "PluginRows", "NavEntry", "StartPage", "Hint", "WindowFrame", "WidgetLayer", "Widget", "WidgetsTab", "NoteEditor", "MapWindow",
+    "Choose", "Moves", "BossView",
 ];
 
 fn main() {

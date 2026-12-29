@@ -5,6 +5,12 @@
 - The whole currency tab counts for your wealth with one key: open it in your stash and press `F6`. Devisio reads what lies in
   each cell and how many, also in the free cells at the bottom, and tells what it could not read. A cell under a window of the
   game stays as it was. It works at every resolution; below 1080p more cells stay unread.
+- Less text, faster to read:
+  - The guide to the endgame bosses shows one boss at a time, with the way, the fight and the loot apart. In the fight each attack
+    stands beside what to do then, and in the arena only that lies over the game, whatever guide you chose.
+  - The guide through the campaign shows the act you are in, area by area. Only your area is open.
+  - Each page of the overview has its explanation and its keys behind a question mark.
+  - The menu of the overview has four groups.
 - A checked waystone keeps a green, yellow or red frame in your inventory or stash, so you can go through several and see which
   ones are too dangerous for you. The frame goes when you move the waystone or close the window. The price check does it too.
 - The ratings of waystone modifiers are set with one click each. Two of them told the opposite.

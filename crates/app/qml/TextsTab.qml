@@ -32,7 +32,6 @@ ColumnLayout {
         edit(-1, { name: "", text: "", kind: "search", key: "" });
     }
 
-    Caption { Layout.fillWidth: true; text: Texts.t("texts_explained"); size: 14; color: Theme.dim; wrapMode: Text.Wrap }
     SettingRow {
         text: Texts.t("s_texts_key")
         HotkeyInput { value: tab.host.config.texts_key; onEdited: value => tab.host.changed("texts_key", value) }

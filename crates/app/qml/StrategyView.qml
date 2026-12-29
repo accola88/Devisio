@@ -13,7 +13,6 @@ ColumnLayout {
 
     component Cell: Caption { Layout.preferredWidth: 82 * view.u; horizontalAlignment: Text.AlignRight; size: 14 }
 
-    Caption { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.dim; size: 14; text: Texts.t("strategies_explained") }
     RowLayout {
         visible: view.all.length > 0
         Layout.rightMargin: 8 * view.u

@@ -104,5 +104,4 @@ ColumnLayout {
             }
         }
     }
-    Caption { Layout.fillWidth: true; visible: tab.all.length > 0; text: Texts.t("watch_explained"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
 }

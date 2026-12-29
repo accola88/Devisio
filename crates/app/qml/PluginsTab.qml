@@ -9,7 +9,6 @@ ColumnLayout {
     readonly property var all: host.plugins?.plugins ?? []
     spacing: 8 * u
 
-    Caption { Layout.fillWidth: true; wrapMode: Text.Wrap; size: 14; color: Theme.dim; text: Texts.t("plugins_explained") }
     Caption { Layout.fillWidth: true; wrapMode: Text.Wrap; size: 14; color: Theme.warn; text: Texts.t("plugins_warning") }
     RowLayout {
         spacing: 6 * tab.u

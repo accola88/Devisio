@@ -15,7 +15,6 @@ ColumnLayout {
         host.changed("gear", Object.assign({}, settings, { [field]: value }));
     }
 
-    Caption { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.dim; size: 14; text: Texts.t("gear_explained") }
     RowLayout {
         spacing: 6 * tab.u
         TextLine { id: code; Layout.fillWidth: true; placeholderText: Texts.t("build_code") }
@@ -115,7 +114,7 @@ ColumnLayout {
     Rows {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        hint: Texts.t("gear_empty")
+        hint: Texts.t("gear_first")
         model: tab.gear.worn
         delegate: RowLayout {
             id: row
