@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.0 (not published yet)
+## 0.1.0 (2026-12-29)
 
 The first version. The [README](README.md) lists what it does.
 

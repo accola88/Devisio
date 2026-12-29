@@ -3,7 +3,7 @@
 | Folder | For | State |
 | --- | --- | --- |
 | `install.sh` | the current user, into `~/.local` | tested |
-| `release.sh` | a release on GitHub, which running copies find as an update | builds, nothing published yet |
+| `release.sh` | a release on GitHub, which running copies find as an update | in use |
 | `arch` | Arch Linux, from the source this folder lies in: `makepkg -si` | tested |
 | `aur` | the AUR | builds from a local archive, not published |
 | `flatpak` | all distributions | never built with `flatpak-builder` yet, see below |
