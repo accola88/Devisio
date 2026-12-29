@@ -461,7 +461,6 @@ RareRubyRing
     and: #% total Elemental Resistance  [min 50.0]
     and: +# total maximum Life  [min 120.0]
     and: #% increased Chaos Damage [min 25.0]
-    and: Adds # to # Physical Damage to Attacks [min 10.0]
     and: #% increased Rarity of Items found [min 15.0]
 RareAmphoraTrap
     type.category weapon.trap
@@ -477,6 +476,7 @@ RareGoldAmulet
     misc.corrupted false
     misc.mirrored false
     misc.sanctified false
+    and: #% increased Rarity of Items found [min 12.0]
     and: #% increased Rarity of Items found [min 13.0]
     and: # to Spirit [min 49.0]
 RareGoldRing
@@ -486,6 +486,7 @@ RareGoldRing
     misc.mirrored false
     misc.sanctified false
     and: #% total Elemental Resistance  [min 36.0]
+    and: +# total to Dexterity  [min 31.0]
     and: +# total maximum Life  [min 102.0]
     and: #% increased Cold Damage [min 19.0]
 Greentusk
@@ -511,7 +512,6 @@ RareMinionAmulet
     misc.mirrored false
     misc.sanctified false
     and: # to Spirit [min 50.0]
-    and: #% increased Critical Damage Bonus [min 25.0]
     and: # to Level of all Minion Skills [min 2.0]
 RareManaBoots
     type.category armour.boots
@@ -521,3 +521,4 @@ RareManaBoots
     misc.sanctified false
     equipment.es min 212.0
     and: #% total Elemental Resistance  [min 67.0]
+    and: +# total maximum Mana  [min 167.0]

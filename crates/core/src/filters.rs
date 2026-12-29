@@ -882,6 +882,80 @@ pub fn misses_special(filters: &[StatFilter], item: &Item) -> bool {
     filters.iter().any(has_best_tier) && !filters.iter().any(is_enough)
 }
 
+const RARITY_FOUND: &str = "#% increased Rarity of Items found";
+const MINION_LEVELS: &str = "# to Level of all Minion Skills";
+
+/// The type of the damage that a modifier adds to attacks.
+fn added_to_attacks(refs: &str) -> Option<&str> {
+    let (damage, rest) = refs.strip_prefix("Adds # to # ")?.split_once(' ')?;
+    rest.eq_ignore_ascii_case("damage to attacks").then_some(damage)
+}
+
+/// Whether attacks have no use for the modifier, and if not, the only type of damage that has.
+fn not_for_attacks(refs: &str) -> Option<Option<&str>> {
+    match refs {
+        "#% increased Spell Damage" | "#% increased Cast Speed" => Some(None),
+        "#% increased Fire Damage" | "#% increased Cold Damage" | "#% increased Lightning Damage" | "#% increased Chaos Damage" => {
+            Some(refs.split(' ').nth(2))
+        }
+        _ => None,
+    }
+}
+
+/// Whether only the hits of the player use the modifier, not those of minions.
+fn is_for_own_hits(refs: &str) -> bool {
+    (refs.contains("Critical") && is_valuable(refs)) || refs == "#% increased Attack Speed" || added_to_attacks(refs).is_some() || not_for_attacks(refs).is_some()
+}
+
+/// Turns off one of two kinds of modifiers that builds do not use together: the one with the worse tier. Few items have
+/// both, and they are listed far above what a buyer of either kind pays. After `filters/mismatched-stats.ts` of Kalandra.
+fn leave_out_mismatched(filters: &mut [StatFilter], item: &Item) {
+    let turn_off = |filters: &mut [StatFilter], is_out: &dyn Fn(&str) -> bool| {
+        filters.iter_mut().filter(|f| is_explicit(f) && is_out(&f.refs)).for_each(|f| f.enabled = false);
+    };
+    // The best tier among the valuable modifiers of a kind, where one without a tier counts as the worst
+    let best = |filters: &[StatFilter], is_kind: &dyn Fn(&str) -> bool| -> Option<u32> {
+        let kind = filters.iter().filter(|f| f.enabled && makes_special(f, item) && is_kind(&f.refs));
+        kind.map(|f| f.tier.unwrap_or(u32::MAX)).min()
+    };
+    let is_minion = |refs: &str| refs == MINION_LEVELS;
+    if let (Some(minions), Some(hits)) = (best(filters, &is_minion), best(filters, &is_for_own_hits)) {
+        turn_off(filters, if hits < minions { &is_minion } else { &is_for_own_hits });
+    }
+    let is_added = |refs: &str| added_to_attacks(refs).is_some();
+    let is_other = |refs: &str| not_for_attacks(refs).is_some();
+    if let (Some(added), Some(other)) = (best(filters, &is_added), best(filters, &is_other)) {
+        let is_on = |f: &&StatFilter| f.enabled && is_explicit(f);
+        let types: Vec<&str> = filters.iter().filter(is_on).filter_map(|f| added_to_attacks(&f.refs)).collect();
+        let fits = filters.iter().filter(is_on).filter_map(|f| not_for_attacks(&f.refs).flatten()).any(|damage| types.contains(&damage));
+        if !fits {
+            turn_off(filters, if added < other { &is_other } else { &is_added });
+        }
+    }
+}
+
+/// Turns on totals that set the price of some rare items: an attribute of the best tier on a ring, and Mana of the best
+/// tier on armour with Energy Shield. After `filters/value-filters.ts` of Kalandra.
+fn enable_best_totals(filters: &mut [StatFilter], item: &Item) {
+    let has_best = |refs: &str| item.mods.iter().any(|m| m.info.tier == Some(1) && m.stats.iter().any(|s| s.stat.refs == refs));
+    let mut turn_on = |total: &str| {
+        filters.iter_mut().filter(|f| f.refs == total && !f.hidden).for_each(|f| f.enabled = true);
+    };
+    if item.in_category(&["Boots", "Gloves", "Body Armour"]) && item.energy_shield.is_some() && has_best("# to maximum Mana") {
+        turn_on("+# total maximum Mana");
+    }
+    if item.has_category("Ring") {
+        for attribute in ["Strength", "Dexterity", "Intelligence"] {
+            // With a second modifier the total leaves too few items to compare with
+            let adds = |refs: &str| refs.contains(attribute) || refs == "# to all Attributes";
+            let sources = item.mods.iter().flat_map(|m| &m.stats).filter(|s| adds(&s.stat.refs)).count();
+            if sources == 1 && has_best(&format!("# to {attribute}")) {
+                turn_on(&format!("+# total to {attribute}"));
+            }
+        }
+    }
+}
+
 fn enable_valuable(filters: &mut [StatFilter], item: &Item) {
     if item.veiled {
         return;
@@ -907,9 +981,19 @@ fn enable_valuable(filters: &mut [StatFilter], item: &Item) {
             range.default.0 = range.value;
         }
     }
+    if is_rare {
+        leave_out_mismatched(filters, item);
+        // A buyer pays for all of it, no matter whether the base or a modifier gives it
+        if filters.iter().any(|f| f.enabled && is_explicit(f) && f.refs == RARITY_FOUND) {
+            filters.iter_mut().filter(|f| f.tag == "implicit" && f.refs == RARITY_FOUND).for_each(|f| f.enabled = true);
+        }
+    }
     let says_little = |f: &StatFilter| f.tag == "skill" || (f.tag == "pseudo" && item.in_category(SMALL));
     if filters.iter().all(|f| !f.enabled || says_little(f)) {
         filters.iter_mut().filter(|f| has_best_tier(f)).for_each(|f| f.enabled = true);
+    }
+    if is_rare {
+        enable_best_totals(filters, item);
     }
 }
 
@@ -1207,6 +1291,29 @@ mod tests {
         assert!(chosen(&widen_unique(&wider, 1).unwrap()).is_empty());
         assert!(chosen(&widen_unique(&filters, 2).unwrap()).is_empty());
         assert!(widen_unique(&name_only, 0).is_none() && widen_unique(&name_only, 1).is_none());
+    }
+
+    #[test]
+    fn leaves_out_what_no_build_uses_together() {
+        let names = |head: &str, modifiers: &[(&str, u32)]| -> Vec<String> {
+            let text: Vec<String> = modifiers.iter().map(|(line, tier)| format!("{{ Suffix Modifier \"X\" (Tier: {tier}) }}\n{line}")).collect();
+            let filters = stat_filters(&read(head, &text.join("\n")), 10.0, true);
+            chosen(&filters).into_iter().map(|(refs, _)| refs.to_owned()).collect()
+        };
+        let ring = "Item Class: Rings\nRarity: Rare\nA B\nGold Ring";
+        let (added, spells) = ("Adds 10 to 20 Cold damage to Attacks", "20% increased Cast Speed");
+        assert_eq!(names(ring, &[(added, 1), (spells, 3)]), ["Adds # to # Cold damage to Attacks"]);
+        assert_eq!(names(ring, &[(added, 3), (spells, 1)]), ["#% increased Cast Speed"]);
+        assert_eq!(names(ring, &[(added, 1), ("30% increased Cold Damage", 3)]).len(), 2, "attacks use both");
+        let amulet = "Item Class: Amulets\nRarity: Rare\nA B\nSolar Amulet";
+        let (minions, crit) = ("+3 to Level of all Minion Skills", "30% increased Critical Hit Chance");
+        assert_eq!(names(amulet, &[(minions, 1), (crit, 1)]), ["# to Level of all Minion Skills"]);
+        assert_eq!(names(amulet, &[(minions, 2), (crit, 1)]), ["#% increased Critical Hit Chance"]);
+        // An attribute counts on a ring when one modifier of the best tier gives it
+        let dexterity = "+# total to Dexterity".to_owned();
+        assert!(names(ring, &[(added, 1), ("+33 to Dexterity", 1)]).contains(&dexterity));
+        assert!(!names(ring, &[(added, 1), ("+20 to Dexterity", 3)]).contains(&dexterity));
+        assert!(!names(ring, &[(added, 1), ("+33 to Dexterity", 1), ("+10 to all Attributes", 5)]).contains(&dexterity));
     }
 
     #[test]

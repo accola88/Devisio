@@ -18,6 +18,9 @@
   past one opens with a click or from the list at the top.
 - A single odd deal on the currency exchange no longer sets the price of rarely traded goods. A cheap essence could show 175
   Divine Orbs. Where players pay very different prices with different currencies, Devisio no longer calls the price very reliable.
+- Rare items are searched more like buyers do, after the newest rules of Kalandra: modifiers that no build uses together, such as
+  attack damage and cast speed on one ring, are no longer searched at once. An attribute of the best tier on a ring, Mana of the
+  best tier on armour with Energy Shield and the item rarity of the base now count.
 - A Mageblood that has the same legacy twice gets a price. A unique that no other copy equals is compared by its name at last.
 - Where the trade site has 10,000 items or more like a rare one, Devisio calls the price a rough one, since the cheapest of so many
   tell little.
