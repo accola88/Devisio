@@ -806,7 +806,7 @@ fn is_valuable(refs: &str) -> bool {
         "#% increased Fire Damage", "#% increased Cold Damage", "#% increased Lightning Damage",
         "#% increased Chaos Damage", "#% increased Elemental Damage with Attacks", "#% increased Attack Speed",
         "#% increased Cast Speed", "# to Spirit", "#% of Armour also applies to Elemental Damage",
-        "#% increased Rarity of Items found",
+        "#% increased Rarity of Items found", "#% increased Cooldown Recovery Rate",
     ];
     EXACT.contains(&refs)
         || (refs.starts_with("# to Level of all ") && refs.ends_with(" Skills"))
@@ -826,6 +826,7 @@ fn is_valuable_on_jewel(refs: &str) -> bool {
         "Minions have #% increased Critical Damage Bonus", "Minions have #% increased Critical Hit Chance",
         "#% increased Ignite Magnitude", "Damage Penetrates #% Cold Resistance", "Damage Penetrates #% Fire Resistance",
         "Damage Penetrates #% Lightning Resistance", "# to Maximum Rage", "Gain # Rage on Melee Hit",
+        "Recover #% of maximum Mana on Kill",
     ];
     const WEAPONS: &[&str] = &[
         "Bows", "Crossbows", "Daggers", "Maces", "Quarterstaves", "Spears", "Swords", "Unarmed Attacks", "Warcries",
@@ -934,8 +935,8 @@ fn leave_out_mismatched(filters: &mut [StatFilter], item: &Item) {
     }
 }
 
-/// Turns on totals that set the price of some rare items: an attribute of the best tier on a ring, and Mana of the best
-/// tier on armour with Energy Shield. After `filters/value-filters.ts` of Kalandra.
+/// Turns on totals that set the price of some rare items: an attribute of the best tier on a ring, Mana of the best tier
+/// on armour with Energy Shield, and Energy Shield on a jewel. The first two after `filters/value-filters.ts` of Kalandra.
 fn enable_best_totals(filters: &mut [StatFilter], item: &Item) {
     let has_best = |refs: &str| item.mods.iter().any(|m| m.info.tier == Some(1) && m.stats.iter().any(|s| s.stat.refs == refs));
     let mut turn_on = |total: &str| {
@@ -943,6 +944,11 @@ fn enable_best_totals(filters: &mut [StatFilter], item: &Item) {
     };
     if item.in_category(&["Boots", "Gloves", "Body Armour"]) && item.energy_shield.is_some() && has_best("# to maximum Mana") {
         turn_on("+# total maximum Mana");
+    }
+    // Who buys a jewel for minions looks for little else
+    let is_for_minions = item.mods.iter().flat_map(|m| &m.stats).any(|s| s.stat.refs.starts_with("Minions "));
+    if item.has_category("Jewel") && !is_for_minions {
+        turn_on("#% total increased maximum Energy Shield");
     }
     if item.has_category("Ring") {
         for attribute in ["Strength", "Dexterity", "Intelligence"] {
@@ -1326,6 +1332,40 @@ mod tests {
         let legacies: Vec<&StatFilter> = filters.iter().filter(|f| f.refs == "Legacy of #").collect();
         assert_eq!(legacies.len(), 2);
         assert!(legacies.iter().all(|f| f.enabled && f.range.is_none() && f.option.is_some()), "{legacies:?}");
+    }
+
+    /// Offers that were gone came closer to their price with these. An unrelated modifier stays off.
+    #[test]
+    fn searches_cooldowns_and_what_makes_a_sapphire_good() {
+        let on = |item: &Item, refs: &str| stat_filters(item, 10.0, true).iter().any(|f| f.enabled && f.refs == refs);
+        let focus = read(
+            "Item Class: Foci\nRarity: Rare\nHate Ward\nRadiant Focus",
+            "{ Suffix Modifier \"of Blood\" (Tier: 2) }\n18(15-19)% increased Cooldown Recovery Rate\n{ Suffix Modifier \"of Light\" (Tier: 3) }\n15% increased Light Radius",
+        );
+        assert!(on(&focus, "#% increased Cooldown Recovery Rate") && !on(&focus, "#% increased Light Radius"));
+        let jewel = read(
+            "Item Class: Jewels\nRarity: Rare\nHate Eye\nSapphire",
+            "{ Prefix Modifier \"Shimmering\" (Tier: 1) }\n14(12-18)% increased maximum Energy Shield\n{ Suffix Modifier \"of Osmosis\" (Tier: 1) }\nRecover 2(1-2)% of maximum Mana on Kill\n\
+             { Suffix Modifier \"of Z\" (Tier: 1) }\n11(8-12)% increased Charm Effect Duration",
+        );
+        assert!(on(&jewel, "#% total increased maximum Energy Shield") && on(&jewel, "Recover #% of maximum Mana on Kill"));
+        assert!(!on(&jewel, "#% increased Charm Effect Duration"));
+        // Auras and other skills that a modifier grants made the estimates worse
+        let belt = read("Item Class: Belts\nRarity: Rare\nHate Clasp\nSinew Belt", "{ Suffix Modifier \"of Blood\" (Tier: 2) }\nGrants Skill: Purity of Lightning");
+        assert!(!on(&belt, "Grants Skill: Purity of Lightning"));
+    }
+
+    #[test]
+    fn searches_the_passives_of_a_unique_jewel() {
+        for end in ["", "\n--------\nCorrupted"] {
+            let jewel = read(
+                "Item Class: Jewels\nRarity: Unique\nMegalomaniac\nDiamond",
+                &format!("Allocates Off-Balancing Retort (enchant)\nAllocates Alchemical Oil (enchant)\nAllocates Perpetual Freeze (enchant){end}"),
+            );
+            let filters = stat_filters(&jewel, 10.0, true);
+            let passives: Vec<_> = filters.iter().filter(|f| f.refs == "Allocates #").collect();
+            assert!(passives.len() == 3 && passives.iter().all(|f| f.enabled && !f.hidden), "{end:?} {passives:?}");
+        }
     }
 
     #[test]
