@@ -369,7 +369,8 @@ pub fn read(picture: &Picture, correction: Correction) -> Option<Vec<Cell>> {
         let number = tab.number_at(*at, &digits);
         log::trace!("{name}: {like:.2}, {number:?}");
         let count = match (look, number) {
-            (Look::Full, Ok(count)) => count,
+            // In a dark picture a full cell can look as faint as an empty one, but only a full one has a number
+            (Look::Full | Look::Empty, Ok(Some(count))) => Some(count),
             (Look::Empty, Ok(None)) => Some(0),
             _ => None,
         };
@@ -396,6 +397,10 @@ pub fn read(picture: &Picture, correction: Correction) -> Option<Vec<Cell>> {
             }
             cells.push(cell(at, name, number.ok().flatten()));
         }
+    }
+    if cells.iter().all(|cell| cell.count.is_none_or(|count| count == 0)) {
+        // Too dark for any number, or a tab without anything. Both look the same
+        cells.iter_mut().for_each(|cell| cell.count = None);
     }
     if !fits.is_empty() {
         // Tells what is wrong with a picture without telling the amounts
@@ -506,6 +511,21 @@ mod tests {
             let missing = unread(&game, &format!("softened {} times", step + 1));
             println!("softened {} times: {missing} unread", step + 1);
             assert!(missing <= most, "softened {} times: {missing} unread", step + 1);
+        }
+    }
+
+    /// The light of the picture depends on the monitor, above all with HDR. A full cell must never count as an empty one.
+    #[test]
+    fn a_dark_picture_gives_no_wrong_number() {
+        for (light, most) in [(60, 0), (40, 2), (30, 2), (20, 2), (10, 51), (3, 51)] {
+            let mut game = game((31, 146));
+            game.rgb.iter_mut().for_each(|c| *c = (u32::from(*c) * light / 100) as u8);
+            let Some(cells) = read(&game.picture(), Correction::default()) else { continue };
+            let is_right = |cell: &&Cell, wanted: u32| cell.count.is_none_or(|count| count == wanted);
+            let wrong = cells.iter().zip(OWN).filter(|(cell, wanted)| !is_right(cell, *wanted)).count();
+            let missing = cells.iter().filter(|cell| cell.count.is_none()).count();
+            println!("{light} %: {wrong} wrong, {missing} unread");
+            assert!(wrong == 0 && missing <= most, "{light} %: {wrong} wrong, {missing} unread");
         }
     }
 

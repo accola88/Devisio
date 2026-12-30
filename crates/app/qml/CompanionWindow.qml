@@ -53,7 +53,7 @@ Window {
     signal changeWidget(string name, var changes)
     signal arrangeWidgets()
 
-    readonly property real u: scaleFor(Screen.name, Screen.height)
+    readonly property real u: scaleFor(Desktop.nameOf(Screen.name, Screen.virtualX, Screen.virtualY), Screen.height)
     property bool typing: false
     readonly property var groups: [
         ["ng_trade", ["market", "search", "watch"]],

@@ -10,12 +10,12 @@ Frame {
     /// Where the content of the window can start.
     readonly property real barHeight: (Theme.isEpic ? 44 : 34) * u
     readonly property Window host: Window.window
-    readonly property bool isLarge: host?.visibility === Window.Maximized || host?.visibility === Window.FullScreen
+    readonly property bool isLarge: fills || host?.visibility === Window.Maximized || host?.visibility === Window.FullScreen
 
     /// The size to open with again. A hidden or minimized window does not tell.
     property bool wasLarge: false
     /// The size before the window filled the monitor. One that opens large has none that the desktop could restore.
-    property size normal: Qt.size(0, 0)
+    property rect normal: Qt.rect(0, 0, 0, 0)
     Connections {
         target: chrome.host
         function onVisibilityChanged() {
@@ -24,9 +24,26 @@ Frame {
         }
     }
 
+    /// The window fills the monitor above the game. Maximizing it would take the keyboard from the game.
+    property bool fills: false
+    function fill(on: bool) {
+        const all = Qt.rect(host.screen.virtualX, host.screen.virtualY, host.screen.width, host.screen.height);
+        if (on)
+            normal = Qt.rect(host.x, host.y, host.width, host.height);
+        else if (normal.width <= 0 || normal.width >= all.width)
+            normal = Qt.rect(all.x + all.width * 0.2, all.y + all.height * 0.15, all.width * 0.6, all.height * 0.7);
+        const area = on ? all : normal;
+        fills = wasLarge = on;
+        host.setGeometry(area.x, area.y, area.width, area.height);
+    }
+
     function resize() {
+        if (overGame) {
+            fill(!fills);
+            return;
+        }
         if (!isLarge) {
-            normal = Qt.size(host.width, host.height);
+            normal = Qt.rect(host.x, host.y, host.width, host.height);
             host.showMaximized();
             return;
         }
@@ -49,6 +66,20 @@ Frame {
 
     /// The window lies above the game, which keeps the keyboard until the user writes here.
     property bool overGame: false
+    /// The window closed for as long as the user is in another program.
+    property bool isAway: false
+    Connections {
+        target: Desktop
+        function onInViewChanged() {
+            if (!Desktop.inView && chrome.overGame && chrome.host.visible) {
+                chrome.isAway = true;
+                chrome.host.hide();
+            } else if (Desktop.inView && chrome.isAway) {
+                chrome.isAway = false;
+                chrome.host.show();
+            }
+        }
+    }
     Item { id: nothing }
     Connections {
         target: chrome.host
@@ -69,15 +100,41 @@ Frame {
 
     /// Shows the window before all others, also when it was hidden or minimized.
     function present() {
+        const large = wasLarge;
+        isAway = false;
         overGame = Desktop.presentOverGame(host);
-        if (overGame)
+        if (overGame) {
+            if (large !== fills)
+                fill(large);
             return;
-        if (wasLarge)
+        }
+        if (fills)
+            fill(false);
+        host.showNormal();
+        if (large) {
+            // Windows only knows the size to go back to when the window had it before
+            if (Desktop.fitsWindows && normal.width > 0)
+                host.setGeometry(normal.x, normal.y, normal.width, normal.height);
             host.showMaximized();
-        else
-            host.showNormal();
+        }
         host.raise();
         host.requestActivate();
+    }
+
+    /// Where the window was when the user took it.
+    property rect from
+    function take() { from = Qt.rect(host.x, host.y, host.width, host.height); }
+    /// Moves the window with the mouse, or these edges of it. Windows shows one that never takes the keyboard only at its new
+    /// place once the button is up.
+    function pull(edges: int, right: real, down: real) {
+        // Where a side begins and how long it is, for the edge that moves
+        const side = (start, length, way, isFirst, isLast, least) => {
+            const size = Math.max(least, isFirst ? length - way : isLast ? length + way : length);
+            return [isFirst ? start + length - size : edges ? start : start + way, size];
+        };
+        const wide = side(from.x, from.width, right, edges & Qt.LeftEdge, edges & Qt.RightEdge, host.minimumWidth);
+        const high = side(from.y, from.height, down, edges & Qt.TopEdge, edges & Qt.BottomEdge, host.minimumHeight);
+        host.setGeometry(wide[0], high[0], wide[1], high[1]);
     }
 
     // Only the sign itself, which lights up below the cursor
@@ -138,7 +195,10 @@ Frame {
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 5 * chrome.u }
         height: chrome.barHeight - 5 * chrome.u
         // The desktop takes over the mouse from here
-        DragHandler { target: null; onActiveChanged: if (active) chrome.host.startSystemMove() }
+        Mover {
+            onTook: if (chrome.overGame) chrome.take(); else chrome.host.startSystemMove()
+            onPulled: (x, y) => { if (chrome.overGame && !chrome.fills) chrome.pull(0, x, y); }
+        }
         TapHandler { onDoubleTapped: chrome.resize() }
 
         Rule { visible: !Theme.isMuted; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
@@ -189,7 +249,7 @@ Frame {
 
     Repeater {
         model: chrome.isLarge ? [] : [Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge, Qt.LeftEdge | Qt.TopEdge, Qt.RightEdge | Qt.TopEdge, Qt.LeftEdge | Qt.BottomEdge, Qt.RightEdge | Qt.BottomEdge]
-        MouseArea {
+        Item {
             required property int modelData
             readonly property bool atLeft: modelData & Qt.LeftEdge
             readonly property bool atRight: modelData & Qt.RightEdge
@@ -201,8 +261,14 @@ Frame {
             y: atBottom ? chrome.height - height : 0
             width: atLeft || atRight ? side : chrome.width
             height: atTop || atBottom ? side : chrome.height
-            cursorShape: !isCorner ? (atLeft || atRight ? Qt.SizeHorCursor : Qt.SizeVerCursor) : atLeft === atTop ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
-            onPressed: chrome.host.startSystemResize(modelData)
+            HoverHandler {
+                cursorShape: !isCorner ? (atLeft || atRight ? Qt.SizeHorCursor : Qt.SizeVerCursor) : atLeft === atTop ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+            }
+            Mover {
+                dragThreshold: 0
+                onTook: if (chrome.overGame) chrome.take(); else chrome.host.startSystemResize(modelData)
+                onPulled: (x, y) => { if (chrome.overGame) chrome.pull(modelData, x, y); }
+            }
         }
     }
 }

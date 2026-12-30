@@ -26,7 +26,7 @@ qt="$system/lib/qt6"
 cp "$qt/plugins/platforms/qwindows.dll" "$folder/platforms"
 # Without it the menu of the tray looks like that of Windows 95
 cp "$qt/plugins/styles/qmodernwindowsstyle.dll" "$folder/styles"
-cp "$qt/plugins/imageformats/qico.dll" "$qt/plugins/imageformats/qjpeg.dll" "$folder/imageformats"
+for kind in qgif qico qjpeg qsvg; do cp "$qt/plugins/imageformats/$kind.dll" "$folder/imageformats"; done
 # Only the parts of Qt Quick that Devisio imports
 cp -r "$qt/qml/QtQml" "$folder/qml"
 cp "$qt"/qml/QtQuick/qmldir "$qt"/qml/QtQuick/*.dll "$folder/qml/QtQuick"

@@ -17,7 +17,7 @@ Window {
     property rect area: Qt.rect(0, 0, 100, 100)
     readonly property bool wanted: source !== "" && image.status === Image.Ready
     readonly property real room: monitorInfo?.width ?? Screen.width
-    readonly property var monitorInfo: Qt.application.screens.find(s => s.name === monitor) ?? null
+    readonly property var monitorInfo: Qt.application.screens.find(s => Desktop.nameOf(s.name, s.virtualX, s.virtualY) === monitor) ?? null
     readonly property real most: area.height * settings.size / 100
     /// Never larger than the picture itself, which would only blur it.
     readonly property real scale: Math.min(1, most / image.implicitHeight, area.width * 0.6 / image.implicitWidth)

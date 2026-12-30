@@ -12,6 +12,9 @@ class Desktop : public QObject {
   /// Where the window of the game is: `monitor`, and `x`, `y`, `width` and `height` on it. Empty when the desktop does
   /// not tell.
   Q_PROPERTY(QVariantMap game MEMBER game NOTIFY gameChanged)
+  /// Whether the user sees the game, or a window of Devisio, on the monitor of the game. Always true where the desktop does
+  /// not tell. Otherwise what lies over the game would lie over other programs too.
+  Q_PROPERTY(bool inView MEMBER inView NOTIFY inViewChanged)
   /// Whether the price window gets the keyboard. An X11 overlay on a Wayland desktop does not: the keys go to the game.
   Q_PROPERTY(bool canType READ canType CONSTANT)
   /// Whether the windows over the game are only as large as what they show. On Windows a transparent one that covers the
@@ -23,6 +26,10 @@ public:
 
   bool canType() const;
   bool fitsWindows() const;
+
+  /// The name of the monitor that has this name and place. Two of the same model can have the same name on Windows, and then
+  /// each gets a number.
+  Q_INVOKABLE QString nameOf(const QString &name, int x, int y) const;
 
   /// Where the mouse is on the desktop, for a window that moves with it. Not on Wayland, which does not tell.
   Q_INVOKABLE QPoint cursor() const;
@@ -73,6 +80,7 @@ public slots:
 
 signals:
   void gameChanged();
+  void inViewChanged();
   /// The game runs in exclusive fullscreen, so what was just opened cannot be seen.
   void covered();
   /// The user chose this entry of the tray menu. A click on the icon counts as `settings`, a middle click as `power`.
@@ -80,8 +88,10 @@ signals:
 
 private:
   void fill(QMenu *parent, const QVariantList &entries);
+  void watchGame();
 
   QVariantMap game;
+  bool inView = true;
   QMenu menu;
   QSystemTrayIcon tray;
   QMetaObject::Connection schemeWatch;

@@ -1,4 +1,5 @@
 #include "desktop.h"
+#include <QAbstractNativeEventFilter>
 #include <QApplication>
 #include <QCursor>
 #include <QFontDatabase>
@@ -87,6 +88,13 @@ static void giveAllWhenResized(QWindow *window) {
   QObject::connect(window, &QWindow::heightChanged, timer, [timer] { timer->start(); });
 }
 
+/// Puts a window above all others, also above one like it, such as the settings that were opened later.
+static void putOnTop(QWindow *window) {
+  const HWND handle = handleOf(window);
+  for (const HWND place : {HWND_NOTOPMOST, HWND_TOPMOST})
+    SetWindowPos(handle, place, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 /// Changes a flag of a window that is open. Qt sets the whole style anew for that, and a transparent window then forgets its
 /// picture and stays empty until something in it changes. So it is only done when needed, and the picture is given again.
 static void setFlag(QWindow *window, Qt::WindowType flag, bool on) {
@@ -96,14 +104,23 @@ static void setFlag(QWindow *window, Qt::WindowType flag, bool on) {
   giveAll(window);
 }
 
-static const wchar_t *const gameTitle = L"Path of Exile 2";
+/// The window of the game, or null.
+extern "C" void *devisio_game_window();
+static HWND gameWindow() { return static_cast<HWND>(devisio_game_window()); }
 
-static bool isGame(HWND window) {
-  wchar_t title[32] = {};
+static bool isOwn(HWND window) {
   DWORD process = 0;
   GetWindowThreadProcessId(window, &process);
-  // Asking an own window for its title could wait for this very thread
-  return window && process != GetCurrentProcessId() && GetWindowTextW(window, title, 32) && !wcscmp(title, gameTitle);
+  return process == GetCurrentProcessId();
+}
+
+/// The user is in the game, or in a window of Devisio that lies above it.
+static bool isInGame() {
+  const HWND front = GetForegroundWindow();
+  for (QWindow *window : QGuiApplication::topLevelWindows())
+    if (window->isVisible() && handleOf(window) == front)
+      return window->flags().testFlag(Qt::WindowStaysOnTopHint);
+  return front && front == gameWindow();
 }
 
 /// The game has the monitor for itself, and no other window can lie above it.
@@ -141,11 +158,70 @@ Desktop::Desktop() {
     scripting("start");
   }
 #endif
+#ifdef Q_OS_WIN
+  auto *watch = new QTimer(this);
+  connect(watch, &QTimer::timeout, this, &Desktop::watchGame);
+  watch->start(300);
+#endif
   tray.setContextMenu(&menu);
   connect(&tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
     if (reason != QSystemTrayIcon::Context)
       emit trayChosen(reason == QSystemTrayIcon::MiddleClick ? "power" : "settings");
   });
+}
+
+/// Monitors that share a name get a number, from the left to the right.
+static QString nameOfScreen(const QScreen *screen) {
+  int before = 0, all = 0;
+  const QPoint at = screen->geometry().topLeft();
+  for (const QScreen *other : QGuiApplication::screens()) {
+    if (other->name() != screen->name())
+      continue;
+    ++all;
+    const QPoint place = other->geometry().topLeft();
+    before += place.x() < at.x() || (place.x() == at.x() && place.y() < at.y());
+  }
+  return all < 2 ? screen->name() : QString("%1 #%2").arg(screen->name()).arg(before + 1);
+}
+
+QString Desktop::nameOf(const QString &name, [[maybe_unused]] int x, [[maybe_unused]] int y) const {
+#ifdef Q_OS_WIN
+  for (const QScreen *screen : QGuiApplication::screens())
+    if (screen->name() == name && screen->geometry().topLeft() == QPoint(x, y))
+      return nameOfScreen(screen);
+#endif
+  return name;
+}
+
+/// Looks where the game is and whether the user sees it. On Linux, KWin tells.
+void Desktop::watchGame() {
+#ifdef Q_OS_WIN
+  const HWND window = gameWindow(), front = GetForegroundWindow();
+  const bool isSmall = window && IsIconic(window);
+  QVariantMap now = window ? game : QVariantMap();
+  RECT inner;
+  POINT corner = {0, 0};
+  if (window && !isSmall && GetClientRect(window, &inner) && inner.right > 0 && inner.bottom > 0 && ClientToScreen(window, &corner)) {
+    const QRect area(corner.x, corner.y, inner.right, inner.bottom);
+    if (const QScreen *screen = QGuiApplication::screenAt(area.center())) {
+      const QPoint at = area.topLeft() - screen->geometry().topLeft();
+      now = {{"monitor", nameOfScreen(screen)}, {"x", at.x()}, {"y", at.y()}, {"width", area.width()}, {"height", area.height()}};
+    }
+  }
+  if (now != game) {
+    game = now;
+    emit gameChanged();
+  }
+  // While another window comes to the front there can be none
+  if (!front)
+    return;
+  const auto monitorOf = [](HWND of) { return MonitorFromWindow(of, MONITOR_DEFAULTTONEAREST); };
+  const bool isSeen = !window || front == window || isOwn(front) || (!isSmall && monitorOf(front) != monitorOf(window));
+  if (isSeen != inView) {
+    inView = isSeen;
+    emit inViewChanged();
+  }
+#endif
 }
 
 /// The head in the wanted colour, faint while Devisio is switched off.
@@ -204,7 +280,7 @@ void Desktop::fill(QMenu *parent, const QVariantList &entries) {
 
 static QScreen *screenNamed(const QString &name) {
   for (QScreen *screen : QGuiApplication::screens())
-    if (screen->name() == name)
+    if (nameOfScreen(screen) == name)
       return screen;
   return nullptr;
 }
@@ -233,7 +309,7 @@ QString Desktop::activeMonitor() const {
     return {};
 #endif
   const QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
-  return (screen ? screen : QGuiApplication::primaryScreen())->name();
+  return nameOfScreen(screen ? screen : QGuiApplication::primaryScreen());
 }
 
 void Desktop::show(QWindow *window, const QString &monitor, const QString &side, int inset, int top) {
@@ -274,8 +350,7 @@ void Desktop::show(QWindow *window, const QString &monitor, const QString &side,
   window->show();
 #ifdef Q_OS_WIN
   giveAllWhenResized(window);
-  // One that was opened later, such as the settings, may lie above it
-  SetWindowPos(handleOf(window), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  putOnTop(window);
   if (isExclusive())
     emit covered();
 #endif
@@ -290,15 +365,18 @@ void Desktop::place(QWindow *window, const QString &monitor, const QRect &area) 
 bool Desktop::presentOverGame([[maybe_unused]] QWindow *window) const {
 #ifdef Q_OS_WIN
   const auto overGame = Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus;
-  const bool isOver = isGame(GetForegroundWindow());
+  const bool isOver = isInGame();
   const auto wanted = isOver ? overGame : Qt::Window | Qt::FramelessWindowHint;
   if (window->flags() != wanted) {
     window->hide();
     window->setFlags(wanted);
+    // Windows gives a maximized window the keyboard, whatever its flags say
+    if (isOver)
+      window->setWindowStates(Qt::WindowNoState);
   }
   if (isOver) {
     window->show();
-    window->raise();
+    putOnTop(window);
   }
   return isOver;
 #else
@@ -350,9 +428,14 @@ void Desktop::returnKeyboard(QWindow *window) const {
 #ifdef Q_OS_WIN
   // Not when the user went to another window meanwhile
   if (before && GetForegroundWindow() == handleOf(window) && !(IsWindow(before) && SetForegroundWindow(before)))
-    SetForegroundWindow(FindWindowW(nullptr, gameTitle));
+    SetForegroundWindow(gameWindow());
   setFlag(window, Qt::WindowDoesNotAcceptFocus, true);
   before = nullptr;
+  // The game comes to the front only after this
+  QTimer::singleShot(100, window, [window] {
+    if (window->isVisible() && window->flags().testFlag(Qt::WindowStaysOnTopHint))
+      putOnTop(window);
+  });
 #endif
   // KWin leaves the keyboard with a layer surface until that goes away
   if (isLayer() && window->isVisible()) {
@@ -378,6 +461,19 @@ void Desktop::freeWhenClosed(QWindow *window) {
 
 #ifdef Q_OS_WIN
 extern "C" void devisio_log(int level, const char *text);
+
+/// Keeps the size of a window that goes to a monitor with another scaling. Devisio has its own size for each monitor.
+class KeepsSize : public QAbstractNativeEventFilter {
+  bool nativeEventFilter(const QByteArray &, void *message, qintptr *result) override {
+    const auto *event = static_cast<MSG *>(message);
+    RECT now;
+    if (event->message != WM_GETDPISCALEDSIZE || !GetWindowRect(event->hwnd, &now))
+      return false;
+    *reinterpret_cast<SIZE *>(event->lParam) = {now.right - now.left, now.bottom - now.top};
+    *result = TRUE;
+    return true;
+  }
+};
 #endif
 
 int runInterface() {
@@ -403,6 +499,10 @@ int runInterface() {
   // Each system has these signs in another font and size, and Windows some as coloured pictures
   if (QFontDatabase::addApplicationFont(":/qt/qml/Devisio/fonts/DevisioSigns.ttf") >= 0)
     QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Common, "Devisio Signs");
+#endif
+#ifdef Q_OS_WIN
+  KeepsSize keepsSize;
+  app.installNativeEventFilter(&keepsSize);
 #endif
   // The tray icon stays when the last window closes
   QApplication::setQuitOnLastWindowClosed(false);

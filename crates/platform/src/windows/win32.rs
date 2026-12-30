@@ -11,6 +11,7 @@ use std::ptr::{null, null_mut};
 use std::time::Duration;
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Storage::Xps::{PrintWindow, PW_CLIENTONLY};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
@@ -83,6 +84,22 @@ impl Drop for Helper {
         // SAFETY: the window was made by this thread, since a `Helper` cannot go to another one
         unsafe { DestroyWindow(self.0) };
     }
+}
+
+/// Any process may put a window to the front next.
+pub fn let_others_to_front() {
+    // SAFETY: takes a constant, and only fails when this process may not do so itself
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+/// The language and country of the user, such as `de-DE`.
+pub fn language() -> Option<String> {
+    let mut name = [0u16; 85];
+    // SAFETY: the buffer is as long as the call is told
+    let length = unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
+    // The length counts the zero at the end
+    let name = String::from_utf16_lossy(&name[..usize::try_from(length - 1).ok()?]);
+    (!name.is_empty()).then_some(name)
 }
 
 /// The visible window of the game.

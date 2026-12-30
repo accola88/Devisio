@@ -29,7 +29,7 @@ Window {
     property real top: 0
     required property var gameArea
     readonly property bool overGame: config.placement === "game"
-    readonly property var monitorInfo: Qt.application.screens.find(s => s.name === monitor) ?? null
+    readonly property var monitorInfo: Qt.application.screens.find(s => Desktop.nameOf(s.name, s.virtualX, s.virtualY) === monitor) ?? null
     readonly property real room: monitorInfo?.height ?? Screen.height
     readonly property real u: scaleFor(monitor || Screen.name, room)
 
@@ -366,24 +366,12 @@ Window {
                 win.search();
         }
         // Every place without a button or a field moves it
-        DragHandler {
+        Mover {
             property point from
-            /// Where the mouse took it. The window moves along on Windows, so places in it say nothing there.
-            property point taken
-            target: null
             grabPermissions: PointerHandler.CanTakeOverFromHandlersOfSameType | PointerHandler.ApprovesTakeOverByAnything
-            onActiveChanged: {
-                if (active)
-                    [from, taken] = [Qt.point(win.left, win.top), Desktop.cursor()];
-                else
-                    win.remember(win.left - from.x, win.top - from.y);
-            }
-            onActiveTranslationChanged: {
-                if (!active)
-                    return;
-                const at = Desktop.cursor(), way = Desktop.fitsWindows ? Qt.point(at.x - taken.x, at.y - taken.y) : activeTranslation;
-                win.put(from.x + way.x, from.y + way.y);
-            }
+            onTook: from = Qt.point(win.left, win.top)
+            onPulled: (x, y) => win.put(from.x + x, from.y + y)
+            onDropped: win.remember(win.left - from.x, win.top - from.y)
         }
     }
 

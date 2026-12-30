@@ -33,6 +33,8 @@ Window {
     required property bool connected
     /// Another window of Devisio is in front of the game.
     property bool covered: false
+    /// The window shows only one widget, and another one shows them all while the user moves them.
+    property bool isAlone: false
     signal edited(string name, var changes)
     signal request(var request)
     signal chosen(int index)
@@ -60,13 +62,13 @@ Window {
 
     property string monitor
     property rect area: Qt.rect(0, 0, 100, 100)
-    readonly property var monitorInfo: Qt.application.screens.find(s => s.name === monitor) ?? null
+    readonly property var monitorInfo: Qt.application.screens.find(s => Desktop.nameOf(s.name, s.virtualX, s.virtualY) === monitor) ?? null
     readonly property real room: monitorInfo?.height ?? Screen.height
     readonly property real u: scaleFor(monitor || Screen.name, room)
     readonly property var shown: offered.filter(isShown)
     /// While the user moves the widgets, those are there too that their key hides.
-    function isShown(name: string): bool { return placed[name].shown && (arranging || !placed[name].hidden); }
-    readonly property bool wanted: on && (arranging || connected && !covered && shown.length > 0)
+    function isShown(name: string): bool { return placed[name].shown && (arranging || (isAlone || !Desktop.fitsWindows) && !placed[name].hidden); }
+    readonly property bool wanted: on && (arranging || connected && !covered && shown.length > 0 && (!isAlone || journal !== null && market !== null))
 
     /// The part of the monitor that the window covers: all of it, or on Windows what the widgets need while they rest.
     readonly property rect whole: Qt.rect(0, 0, monitorInfo?.width ?? Screen.width, room)
@@ -91,6 +93,8 @@ Window {
     LS.Window.exclusionZone: -1
     LS.Window.anchors: LS.Window.AnchorTop | LS.Window.AnchorLeft
 
+    // The user went to another program while writing. What covers the monitor meanwhile would lie over that one
+    onActiveChanged: if (!active && Desktop.fitsWindows) typing = false
     onWantedChanged: if (wanted) present(); else end()
     Component.onCompleted: { setInput(); if (wanted) present(); }
 

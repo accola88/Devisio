@@ -7,6 +7,8 @@ use unix::{connect, listener};
 #[cfg(windows)]
 use windows::{connect, listener};
 
+/// The answer to whoever knows the word.
+const TAKEN: &[u8] = b"taken";
 pub const COMMANDS: &[&str] = &["settings", "toggle", "companion", "preview", "widgets", "quit"];
 
 #[cfg(unix)]
@@ -67,13 +69,31 @@ mod windows {
 }
 
 pub fn is_running() -> bool {
-    connect().is_some()
+    connect().is_some_and(answers)
+}
+
+/// Whether Devisio took the command. The port in the file can belong to another program after a crash.
+#[cfg(windows)]
+fn answers(mut stream: std::net::TcpStream) -> bool {
+    let mut answer = [0; TAKEN.len()];
+    stream.shutdown(std::net::Shutdown::Write).is_ok()
+        && stream.set_read_timeout(Some(Duration::from_secs(2))).is_ok()
+        && stream.read_exact(&mut answer).is_ok()
+        && answer == *TAKEN
+}
+
+/// Only Devisio has this socket.
+#[cfg(unix)]
+fn answers(_: std::os::unix::net::UnixStream) -> bool {
+    true
 }
 
 /// Gives the command to the running program. Returns false when there is none.
 pub fn send(command: &str) -> bool {
     let Some(mut stream) = connect() else { return false };
-    stream.write_all(command.as_bytes()).is_ok()
+    #[cfg(windows)]
+    devisio_platform::let_others_to_front();
+    stream.write_all(command.as_bytes()).is_ok() && answers(stream)
 }
 
 /// Calls `on_command` for each command that another start sends.
@@ -88,8 +108,9 @@ pub fn listen(on_command: impl Fn(String) + Send + 'static) {
             let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
             let mut command = String::new();
             let read = (&mut stream).take(64).read_to_string(&mut command);
-            let command = command.strip_prefix(&word).filter(|c| read.is_ok() && COMMANDS.contains(c));
-            if let Some(command) = command {
+            let Some(command) = command.strip_prefix(&word).filter(|_| read.is_ok()) else { continue };
+            let _ = stream.write_all(TAKEN);
+            if COMMANDS.contains(&command) {
                 on_command(command.to_owned());
             }
         }

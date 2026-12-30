@@ -6,7 +6,7 @@ const QML: &[&str] = &[
     "Fold", "Trace", "TextLine", "CraftFold", "Rows", "Figure", "CompanionWindow", "MarketTab", "WatchTab", "SessionTab", "TimeBar", "WealthTab", "WealthChart", "ShareBar",
     "GearTab", "MapsTab", "AtlasView", "NotesTab", "StashLayer", "StashTab", "SalesTab", "YieldView", "PicturesTab", "PictureLayer",
     "AnointRow", "FoundRow", "RecentRow", "ThingRow", "ThingList", "ReworkFold", "SearchTab", "TextsTab", "TextsWindow", "Stopwatch", "HudLayer", "HudTab", "SpotMarks",
-    "GuideTab", "StrategyView", "PluginsTab", "PluginRows", "NavEntry", "StartPage", "Hint", "WindowFrame", "WidgetLayer", "Widget", "WidgetsTab", "NoteEditor", "MapWindow",
+    "GuideTab", "StrategyView", "PluginsTab", "PluginRows", "NavEntry", "StartPage", "Hint", "WindowFrame", "Mover", "WidgetLayer", "Widget", "WidgetsTab", "NoteEditor", "MapWindow",
     "Choose", "Moves", "BossView",
 ];
 

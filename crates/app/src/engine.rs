@@ -1886,7 +1886,8 @@ impl Engine {
         let folder = pictures_folder();
         let is_picture = |name: &String| {
             let end = name.rsplit_once('.').map(|(_, end)| end.to_ascii_lowercase()).unwrap_or_default();
-            ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"].contains(&end.as_str())
+            // Qt for Windows comes without WebP
+            ["png", "jpg", "jpeg", "gif", "bmp", "svg"].contains(&end.as_str()) || end == "webp" && !cfg!(windows)
         };
         let found = std::fs::read_dir(&folder).into_iter().flatten().flatten();
         let mut files: Vec<String> = found.filter_map(|f| f.file_name().into_string().ok()).filter(is_picture).collect();

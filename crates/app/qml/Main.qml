@@ -24,9 +24,12 @@ Item {
     /// The search text that was copied last.
     property string copied
     /// The user looks at a window of Devisio in front of the game.
-    readonly property bool covered: [settings.item, companion.item].some(w => w?.visible && (w.active || w.overGame) && w.screen.name === (Desktop.game.monitor ?? w.screen.name))
+    readonly property bool covered: [settings.item, companion.item].some(w => w?.visible && (w.active || w.overGame) && [undefined, Desktop.nameOf(w.screen.name, w.screen.virtualX, w.screen.virtualY)].includes(Desktop.game.monitor))
     readonly property string status: !on ? "off" : connected ? "game_on" : "game_off"
-    readonly property var monitors: Qt.application.screens.map(s => ({ name: s.name, text: s.name + (s.model ? "  " + s.model : "") }))
+    readonly property var monitors: Qt.application.screens.map(s => {
+        const name = Desktop.nameOf(s.name, s.virtualX, s.virtualY);
+        return { name: name, text: name + (s.model ? "  " + s.model : "") };
+    })
 
     /// The size of the interface on a monitor: the user's choice, or one that fits its height.
     function scaleFor(monitor: string, height: real): real {
@@ -35,7 +38,7 @@ Item {
 
     /// The part of a monitor with the picture of the game, without the black bars that gamescope can add.
     function gameArea(monitor: string, aspect: real): rect {
-        const game = Desktop.game, screen = Qt.application.screens.find(s => s.name === monitor) ?? Qt.application.screens[0];
+        const game = Desktop.game, screen = Qt.application.screens.find(s => Desktop.nameOf(s.name, s.virtualX, s.virtualY) === monitor) ?? Qt.application.screens[0];
         let area = game.monitor === monitor ? Qt.rect(game.x, game.y, game.width, game.height) : Qt.rect(0, 0, screen.width, screen.height);
         // The picture can also fill the window even when that distorts it
         if (aspect > 0 && !system?.stretched) {
@@ -378,8 +381,10 @@ Item {
             else if (event.command === "companion")
                 openCompanion("");
             else if (event.command === "overview") {
-                if (companion.item?.visible)
-                    companion.item.hide();
+                const open = companion.item;
+                // On Windows it can also be open behind the game, or minimized
+                if (open?.visible && (!Desktop.fitsWindows || open.overGame || open.active))
+                    open.hide();
                 else
                     openCompanion("");
             } else if (event.command === "picture")
@@ -456,7 +461,7 @@ Item {
         id: layer
         active: false
         sourceComponent: StashLayer {
-            covered: root.covered
+            covered: root.covered || !Desktop.inView
             config: root.config
             scaleFor: root.scaleFor
             gameArea: root.gameArea
@@ -471,7 +476,7 @@ Item {
         sourceComponent: PictureLayer {
             settings: root.config.pictures
             gameArea: root.gameArea
-            source: root.picture && !root.config.off.includes("pictures") ? Texts.fileUrl(root.pictures.folder + "/" + root.picture) : ""
+            source: Desktop.inView && root.picture && !root.config.off.includes("pictures") ? Texts.fileUrl(root.pictures.folder + "/" + root.picture) : ""
         }
     }
     Loader {
@@ -485,7 +490,7 @@ Item {
             readonly property var guide: !root.config.off.includes("guide") && root.config.guide.over_game ? companion.item?.guide ?? null : null
             steps: guide?.is_here && !guide.arena ? guide.now.map(number => guide.steps[number]) : []
             moves: guide?.arena?.moves ?? []
-            on: root.on && root.connected
+            on: root.on && root.connected && Desktop.inView
             withValues: !root.config.off.includes("hud")
         }
     }
@@ -511,29 +516,45 @@ Item {
             onPriced: root.send({ kind: "price_map" })
         }
     }
+    component Widgets: WidgetLayer {
+        config: root.config
+        scaleFor: root.scaleFor
+        gameArea: root.gameArea
+        offered: root.widgets
+        placed: root.placed
+        quotes: root.quotes
+        found: companion.item?.found ?? null
+        pictures: root.pictures
+        stopwatch: watch
+        journal: companion.item?.journal ?? null
+        journalAt: companion.item?.journalAt ?? 0
+        market: companion.item?.market ?? null
+        on: root.on
+        connected: root.connected
+        covered: root.covered || !Desktop.inView
+        onEdited: (name, changes) => root.changeWidget(name, changes)
+        onChanged: (name, value) => root.change(name, value)
+        onRequest: request => root.send(request)
+        onChosen: index => root.send({ kind: "type", index: index })
+    }
     Loader {
         id: overlay
         active: false
-        sourceComponent: WidgetLayer {
-            config: root.config
-            scaleFor: root.scaleFor
-            gameArea: root.gameArea
-            offered: root.widgets
-            placed: root.placed
-            quotes: root.quotes
-            found: companion.item?.found ?? null
-            pictures: root.pictures
-            stopwatch: watch
-            journal: companion.item?.journal ?? null
-            journalAt: companion.item?.journalAt ?? 0
-            market: companion.item?.market ?? null
-            on: root.on
-            connected: root.connected
-            covered: root.covered
-            onEdited: (name, changes) => root.changeWidget(name, changes)
-            onChanged: (name, value) => root.change(name, value)
-            onRequest: request => root.send(request)
-            onChosen: index => root.send({ kind: "type", index: index })
+        sourceComponent: Widgets {}
+    }
+    // On Windows each widget has a window of its own, since one around all of them would cover most of the game. Only while the
+    // user moves them they lie in one.
+    Repeater {
+        model: Desktop.fitsWindows && overlay.active ? root.widgets : []
+        Loader {
+            id: alone
+            required property string modelData
+            active: root.placed[modelData].shown
+            sourceComponent: Widgets {
+                offered: [alone.modelData]
+                isAlone: true
+                covered: root.covered || !Desktop.inView || (overlay.item?.arranging ?? false)
+            }
         }
     }
     Loader {
@@ -660,5 +681,11 @@ Item {
         target: Desktop
         function onTrayChosen(name: string) { root.choose(name); }
         function onCovered() { root.warnOfFullscreen(); }
+        // The other windows come back with the game, but the price belongs to what the user just did there
+        function onInViewChanged() {
+            if (Desktop.inView)
+                return;
+            [price.item, maps.item, texts.item].filter(w => w?.visible && (w !== price.item || w.overGame)).forEach(w => w.hide());
+        }
     }
 }

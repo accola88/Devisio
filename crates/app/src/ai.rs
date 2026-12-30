@@ -303,7 +303,9 @@ fn ask_local(url: &str, model: &str, key: Option<String>, question: &str) -> Res
 fn claude_code() -> PathBuf {
     let paths = std::env::var_os("PATH").unwrap_or_default();
     let own = directories::BaseDirs::new().map(|dirs| dirs.home_dir().join(".local/bin"));
-    let found = std::env::split_paths(&paths).chain(own).map(|folder| folder.join("claude")).find(|path| path.is_file());
+    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
+    let files = std::env::split_paths(&paths).chain(own).flat_map(|folder| names.iter().map(move |name| folder.join(name)));
+    let found = { files }.find(|path| path.is_file());
     found.unwrap_or_else(|| "claude".into())
 }
 
@@ -320,6 +322,9 @@ fn ask_claude_code(model: &str, question: &str) -> Result<String, AiError> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    // Else a black window opens over the game
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
     let mut child = command.spawn().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => AiError::NotInstalled,
         _ => AiError::Failed(e.to_string()),

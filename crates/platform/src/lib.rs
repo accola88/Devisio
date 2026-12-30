@@ -179,4 +179,4 @@ pub fn start(hotkeys: Vec<(Action, Chord)>, on_event: impl Fn(GameEvent) + Send 
 pub use linux::Link;
 
 #[cfg(windows)]
-pub use windows::{overlay, runtime_folder, set_autostart, start, system, Link};
+pub use windows::{game_window, language, let_others_to_front, overlay, runtime_folder, set_autostart, start, system, Link};

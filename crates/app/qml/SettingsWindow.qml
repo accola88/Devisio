@@ -39,7 +39,7 @@ Window {
         changed("stash", Object.assign({}, config.stash, { [field]: value }));
     }
 
-    readonly property real u: scaleFor(Screen.name, Screen.height)
+    readonly property real u: scaleFor(Desktop.nameOf(Screen.name, Screen.virtualX, Screen.virtualY), Screen.height)
     readonly property var monitors: Qt.application.screens
     readonly property string aiProvider: config.ai.provider
     // A key typed for one provider must not end up at another

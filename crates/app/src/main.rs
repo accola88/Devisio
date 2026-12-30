@@ -45,6 +45,13 @@ unsafe extern "C" fn devisio_log(level: i32, text: *const std::ffi::c_char) {
     log::log!(target: "qt", [log::Level::Debug, log::Level::Info, log::Level::Warn][level.clamp(0, 2) as usize], "{text}");
 }
 
+/// The window of the game for the C++ part, or null.
+#[cfg(windows)]
+#[no_mangle]
+extern "C" fn devisio_game_window() -> *mut std::ffi::c_void {
+    devisio_platform::game_window()
+}
+
 fn main() {
     let command = std::env::args().nth(1);
     // Before anything else, since an update asks a new version this way whether it can start
@@ -78,6 +85,11 @@ fn main() {
         return;
     }
     log("info", true);
+    // Where the first start finds the language of the user, as on Linux
+    #[cfg(windows)]
+    if let Some(language) = devisio_platform::language().filter(|_| std::env::var_os("LANG").is_none()) {
+        std::env::set_var("LANG", language);
+    }
     if command.as_deref() == Some("quit") {
         return;
     }

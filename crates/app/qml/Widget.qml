@@ -68,28 +68,16 @@ Rectangle {
         isHeld = false;
     }
 
-    component Grip: DragHandler {
+    component Grip: Mover {
         property rect from
-        /// Where the mouse took it, for windows that change their place meanwhile.
-        property point taken
         signal moved(rect from, real x, real y)
-        target: null
         dragThreshold: 2
-        onActiveChanged: {
-            if (active) {
-                taken = Desktop.cursor();
-                widget.held = from = widget.stored;
-                widget.isHeld = true;
-            } else if (widget.isHeld) {
-                widget.drop();
-            }
+        onTook: {
+            widget.held = from = widget.stored;
+            widget.isHeld = true;
         }
-        onActiveTranslationChanged: {
-            if (!active)
-                return;
-            const at = Desktop.cursor(), way = Desktop.fitsWindows ? Qt.point(at.x - taken.x, at.y - taken.y) : activeTranslation;
-            moved(from, way.x, way.y);
-        }
+        onPulled: (x, y) => moved(from, x, y)
+        onDropped: if (widget.isHeld) widget.drop()
     }
 
     Item {

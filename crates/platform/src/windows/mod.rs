@@ -16,4 +16,4 @@ mod win32;
 #[cfg(windows)]
 pub use link::{start, Link};
 #[cfg(windows)]
-pub use system::{overlay, runtime_folder, set_autostart, system};
+pub use system::{game_window, language, let_others_to_front, overlay, runtime_folder, set_autostart, system};

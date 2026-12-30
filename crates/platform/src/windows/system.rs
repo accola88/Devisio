@@ -18,6 +18,21 @@ pub fn overlay() -> Overlay {
     Overlay::Window
 }
 
+/// The window of the game, or null.
+pub fn game_window() -> *mut std::ffi::c_void {
+    win32::find_game().unwrap_or(std::ptr::null_mut())
+}
+
+/// Lets the running Devisio come to the front. Only the process that the user just started may allow that.
+pub fn let_others_to_front() {
+    win32::let_others_to_front();
+}
+
+/// The language of the user, such as `de_DE`.
+pub fn language() -> Option<String> {
+    Some(win32::language()?.replace('-', "_"))
+}
+
 /// Where all processes of Devisio meet. Other users cannot get into it.
 pub fn runtime_folder() -> Option<PathBuf> {
     let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Devisio\runtime");

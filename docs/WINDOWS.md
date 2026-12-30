@@ -25,10 +25,18 @@ The windows of Devisio lie above the game as normal windows that never take the 
 - **Settings and main window:** opened while the game is in front, they lie above it and leave it the keyboard until the user
   clicks into a text field. A game in exclusive fullscreen minimises itself when it loses the keyboard, and Devisio warns of
   that mode.
+- **Place of the game:** `Desktop.watchGame` looks three times a second for the window of the game. While another program is in
+  front on the same monitor, everything that lies above the game hides, and comes back with the game.
+- **Widgets:** each has a window of its own, so clicks between them reach the game. A locked one lets them through as well.
+- **Moving and resizing:** Windows shows a window that never takes the keyboard only at its new place once the button is up. So
+  Devisio follows the mouse itself (`Mover.qml`). The large main window above the game is not maximized but only as large as the
+  monitor, since Windows gives a maximized one the keyboard.
 
 Under Wine these work: the price check with its hotkey, ticking and typing in the price window, the keyboard going back to the game,
-closing with a click into the game, the settings, the main window and `devisio quit`. All tests run there too, except those of the
-plugins, which are shell scripts.
+closing with a click into the game, all pages of the settings and the main window, moving, resizing, filling the monitor, the
+widgets, hiding behind another program, and `devisio quit`. The windows fit into eight sizes from 1280x720 to 5120x1440 and 4K. The
+currency tab with made-up amounts is read without a fault in 1440p and 4K, and with one cell unread in 1080p. All tests run there
+too, except those of the plugins, which are shell scripts.
 
 `cargo clippy --target x86_64-pc-windows-gnu -p devisio-platform --tests` checks the link without Docker.
 
@@ -36,10 +44,12 @@ plugins, which are shell scripts.
 
 - **Signature.** Until then Windows warns about an unknown publisher.
 - **Updates:** Devisio tells of a new version, but does not install it.
-- **Place of the game:** when it runs in a window, the marks on the stash are placed for the whole monitor.
 
 ## To find out on a real computer
 
+- Why the currency tab was read only in part in the first test: numbers with 3, 5, 6, 8 or 9 stayed unread. The log now tells how
+  well each digit fits, without the amounts.
+- Two monitors, also with the same name or another scaling.
 - Whether the game takes the copy command, and whether a hotkey that is held reaches the game as a letter.
 - Whether raw input tells the keys of Devisio itself from those of the user. If not, the price window closes at once.
 - Whether `PrintWindow` gives a picture of the game, with HDR and in exclusive fullscreen.
