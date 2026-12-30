@@ -8,15 +8,14 @@
 //!
 //! Only offers that can be bought at once count, so what is gone was bought, except for the few that were withdrawn.
 
+mod common;
+
+use common::{exchange, lines, now, write, HOUR};
 use devisio_core::{exchange::Exchange, filters::stat_filters, listing_text::item_text, lists::TradeLists, parser::parse, pricing::find, trade::*};
 use serde_json::{json, Value};
-use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-const HOUR: u64 = 3600;
-/// Longer than a block of the site, which it can wait out.
-const BLOCK: u64 = 700;
 /// The category, the rarity, and the least price in Exalted Orbs.
 const SEARCHES: &[(&str, &str, u32)] = &[
     ("accessory.ring", "rare", 40),
@@ -57,51 +56,18 @@ impl log::Log for Notice {
     fn flush(&self) {}
 }
 
-fn game_runs() -> bool {
-    std::process::Command::new("pgrep").args(["-f", "PathOfExileSteam"]).output().is_ok_and(|o| o.status.success())
-}
-
-/// Waits as long as the site asks for, and while the user plays. Ends the program at a block.
+/// Waits like the shared one, and asks again when an answer is incomplete.
 fn patient<T>(mut ask: impl FnMut() -> Result<T, TradeError>) -> Option<T> {
-    let mut tries = 0;
-    loop {
-        while game_runs() {
-            std::thread::sleep(Duration::from_secs(30));
-        }
+    for _ in 0..10 {
         CUT_SHORT.store(false, Ordering::Relaxed);
-        match ask() {
-            Ok(_) if CUT_SHORT.load(Ordering::Relaxed) && tries < 10 => {
-                tries += 1;
-                std::thread::sleep(Duration::from_secs(60));
-            }
-            // Something other than the limit is wrong, so the answer stays incomplete
-            Ok(_) if CUT_SHORT.load(Ordering::Relaxed) => return None,
-            Ok(answer) => return Some(answer),
-            Err(TradeError::Limited(seconds)) if seconds > BLOCK => {
-                eprintln!("blocked for {seconds} s, so it ends here");
-                std::process::exit(1);
-            }
-            Err(TradeError::Limited(seconds)) => std::thread::sleep(Duration::from_secs(seconds + 1)),
-            Err(e) => {
-                eprintln!("  {e}");
-                return None;
-            }
+        let answer = common::patient(&mut ask)?;
+        if !CUT_SHORT.load(Ordering::Relaxed) {
+            return Some(answer);
         }
+        std::thread::sleep(Duration::from_secs(60));
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
-}
-
-fn write(file: &str, line: &Value) {
-    let mut out = std::fs::OpenOptions::new().create(true).append(true).open(file).expect("a file");
-    writeln!(out, "{line}").expect("a writable file");
-}
-
-fn exchange() -> Exchange {
-    let path = std::env::var("EXCHANGE").expect("EXCHANGE is the file with the cached exchange");
-    serde_json::from_str(&std::fs::read_to_string(path).expect("a readable file")).expect("the cache of the exchange")
+    // Something other than the limit is wrong, so the answer stays incomplete
+    None
 }
 
 /// The lists of the trade site that the program keeps, since it knows newer modifiers only from them.
@@ -170,10 +136,6 @@ fn chosen(file: &str) {
         let part = |on: bool| filters.iter().filter(|f| f.enabled == on).map(|f| format!("{} {:?} {}", f.tag, f.tier, f.refs)).collect::<Vec<_>>();
         println!("{}", json!({ "id": line["id"], "chosen": part(true), "others": part(false) }));
     }
-}
-
-fn lines(file: &str) -> Vec<Value> {
-    std::fs::read_to_string(file).expect("a file").lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
 }
 
 /// What the searches of other programs find for the same item: a name and a file with the search for each id.
