@@ -55,11 +55,17 @@ const LEAST_LEAD: f64 = 0.03;
 /// height of 1080 it is 0.81 and 0.15.
 const LEAST_DIGIT: f64 = 0.76;
 const LEAST_DIGIT_LEAD: f64 = 0.15;
+/// How much brighter a digit must be than its line, for each of its nine steps. That is 28 at the most, and less than 8 in a soft picture.
+const LEAST_CONTRAST: f64 = 5.0;
+/// The same in parts of the digit before it, as all of a number are equally bright. The art behind them is not.
+const LEAST_CONTRAST_BEHIND: f64 = 0.4;
 /// What fits less is surely no digit. There it reaches 0.5, and 0.6 at a height of 1080.
 const MOST_NOTHING: f64 = 0.62;
 /// In a smaller picture the digits are not clear enough for that, so more cells stay unread there.
 const SMALL: f64 = 0.48;
 const MOST_NOTHING_SMALL: f64 = 0.42;
+/// The same behind a digit that was read: a number that loses its end is worse than one that is not read.
+const MOST_NOTHING_BEHIND: f64 = 0.5;
 /// Below this part of its light an icon only marks an empty cell.
 const DIM: f64 = 0.5;
 
@@ -259,8 +265,9 @@ impl Tab<'_> {
         row(y.floor()) * (1.0 - down) + row(y.floor() + 1.0) * down
     }
 
-    /// The number in the corner of a cell. `Err` when something is there that cannot be read, `Ok(None)` when nothing is.
-    fn number_at(&self, (x, y): (f64, f64), digits: &[Digit]) -> Result<Option<u32>, ()> {
+    /// The number in the corner of a cell. `Err` when something is there that cannot be read, with how well the two best digits
+    /// fit it, and `Ok(None)` when nothing is.
+    fn number_at(&self, (x, y): (f64, f64), digits: &[Digit]) -> Result<Option<u32>, (f64, f64)> {
         const COLUMNS: usize = 80;
         const MARGIN: i32 = 3;
         let rows = DIGIT_ROWS as i32 + 2 * MARGIN;
@@ -277,26 +284,33 @@ impl Tab<'_> {
             samples.iter().map(like).max_by(|a, b| a.0.total_cmp(&b.0)).expect("there are four")
         };
         let (mut number, mut count, mut from, mut downs) = (0, 0, DIGIT_LEFT as usize..=DIGIT_LEFT as usize + 6, -MARGIN..=MARGIN);
+        let mut contrast = LEAST_CONTRAST;
         loop {
-            let mut found: Vec<(f64, usize, i32, &Digit)> = Vec::new();
+            let mut found: Vec<((f64, f64), usize, i32, &Digit)> = Vec::new();
             for digit in digits {
                 let places = from.clone().flat_map(|ink| downs.clone().map(move |down| (ink, down)));
-                let best = places.map(|(ink, down)| (fit(digit, ink, down), ink, down)).filter(|((_, grows), ..)| *grows > 8.0);
-                found.extend(best.map(|((like, _), ink, down)| (like, ink, down, digit)).max_by(|a, b| a.0.total_cmp(&b.0)));
+                let best = places.map(|(ink, down)| (fit(digit, ink, down), ink, down)).filter(|((_, grows), ..)| *grows > contrast);
+                found.extend(best.map(|(fit, ink, down)| (fit, ink, down, digit)).max_by(|a, b| a.0 .0.total_cmp(&b.0 .0)));
             }
-            found.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let best = found.first().map_or(0.0, |f| f.0);
-            log::trace!("{x} {y}: {:?}", found.iter().take(3).map(|f| (f.3.value, (f.0 * 100.0).round(), f.1, f.2)).collect::<Vec<_>>());
+            found.sort_by(|a, b| b.0 .0.total_cmp(&a.0 .0));
+            let [best, next] = [0, 1].map(|n| found.get(n).map_or(0.0, |f| f.0 .0));
+            log::trace!("{x} {y}: {:?}", found.iter().take(3).map(|f| (f.3.value, (f.0 .0 * 100.0).round(), f.1, f.2)).collect::<Vec<_>>());
             if best < LEAST_DIGIT {
                 // Something that is nearly a digit may be one
-                return if best > if self.scale < SMALL { MOST_NOTHING_SMALL } else { MOST_NOTHING } { Err(()) } else { Ok((count > 0).then_some(number)) };
+                let most = match count {
+                    _ if self.scale < SMALL => MOST_NOTHING_SMALL,
+                    0 => MOST_NOTHING,
+                    _ => MOST_NOTHING_BEHIND,
+                };
+                return if best > most { Err((best, next)) } else { Ok((count > 0).then_some(number)) };
             }
-            let (_, ink, down, digit) = found[0];
-            if found.get(1).is_some_and(|next| best - next.0 < LEAST_DIGIT_LEAD) || count == 5 {
-                return Err(());
+            let ((_, grows), ink, down, digit) = found[0];
+            if best - next < LEAST_DIGIT_LEAD || count == 5 {
+                return Err((best, next));
             }
             number = number * 10 + digit.value;
             count += 1;
+            contrast = grows * LEAST_CONTRAST_BEHIND;
             let end = ink + digit.ink.1 - digit.ink.0;
             from = end + 1..=end + 6;
             downs = down.max(1 - MARGIN) - 1..=down.min(MARGIN - 1) + 1;
@@ -350,6 +364,7 @@ pub fn read(picture: &Picture, correction: Correction) -> Option<Vec<Cell>> {
         Cell { name, count, x: middle(tab.left, x) / width, y: middle(tab.top, y) / height }
     };
     let mut cells = Vec::new();
+    let mut fits = Vec::new();
     for ((at, name, _), (like, look)) in own.iter().zip(&looks) {
         let number = tab.number_at(*at, &digits);
         log::trace!("{name}: {like:.2}, {number:?}");
@@ -358,6 +373,9 @@ pub fn read(picture: &Picture, correction: Correction) -> Option<Vec<Cell>> {
             (Look::Empty, Ok(None)) => Some(0),
             _ => None,
         };
+        if count.is_none() {
+            fits.push((*like, number.err()));
+        }
         cells.push(cell(*at, Some((*name).to_owned()), count));
     }
     for (x, y) in FREE {
@@ -373,8 +391,17 @@ pub fn read(picture: &Picture, correction: Correction) -> Option<Vec<Cell>> {
             }
             let is_sure = found[0].0 >= LEAST_FREE && found[0].0 - found[1].0 >= LEAST_LEAD;
             let name = Some(&found[0].1.names).filter(|names| is_sure && names.len() == 1).map(|names| names[0].clone());
+            if !matches!(number, Ok(Some(_))) {
+                fits.push((found[0].0, number.err()));
+            }
             cells.push(cell(at, name, number.ok().flatten()));
         }
+    }
+    if !fits.is_empty() {
+        // Tells what is wrong with a picture without telling the amounts
+        let digit = |fit: Option<(f64, f64)>| fit.map_or("none".to_owned(), |(best, next)| format!("{best:.2} {next:.2}"));
+        let fits: Vec<String> = fits.iter().map(|(icon, fit)| format!("{icon:.2}: {}", digit(*fit))).collect();
+        log::info!("currency tab: {width}×{height} at {place:.2?}, icons {likeness:.2}, numbers not read (icon: two best digits): {}", fits.join(", "));
     }
     Some(cells)
 }
@@ -457,6 +484,28 @@ mod tests {
         // Moved a bit, and below the row with the tabs of a folder
         for corner in [(39, 141), (22, 155), (31, 216)] {
             assert_eq!(unread(&game(corner), &format!("{corner:?}")), 0);
+        }
+    }
+
+    /// The picture as it is when something between the game and Devisio has softened it.
+    fn soften(image: &mut Image) {
+        for step in [3, image.width * 3] {
+            let before = image.rgb.clone();
+            for n in step..before.len() - step {
+                image.rgb[n] = ((u32::from(before[n - step]) + 2 * u32::from(before[n]) + u32::from(before[n + step]) + 2) / 4) as u8;
+            }
+        }
+    }
+
+    /// `unread` also checks that no number loses its end, such as 28 for 281.
+    #[test]
+    fn a_soft_picture_gives_no_wrong_number() {
+        let mut game = game((31, 146));
+        for (step, most) in [0, 2, 4, 14, 40, 51].into_iter().enumerate() {
+            soften(&mut game);
+            let missing = unread(&game, &format!("softened {} times", step + 1));
+            println!("softened {} times: {missing} unread", step + 1);
+            assert!(missing <= most, "softened {} times: {missing} unread", step + 1);
         }
     }
 
