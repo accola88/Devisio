@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 /// Gives the program `input` and returns what it wrote. It is ended when it takes longer than `patience`.
 pub fn run(command: &mut Command, input: Vec<u8>, patience: Duration) -> io::Result<Output> {
     let until = Instant::now() + patience;
+    // Else a black window opens over the game
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000);
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let mut stdin = child.stdin.take().expect("it was asked for");
     // Fails when the program ends early, which its exit code tells

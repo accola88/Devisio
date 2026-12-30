@@ -15,7 +15,6 @@ use devisio_core::trade::{Search, TradeClient, TradeError};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -95,7 +94,12 @@ impl Keys {
         let part = self.folder.join(format!("{KEYS}.part"));
         // An old one could have other rights
         let _ = std::fs::remove_file(&part);
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        // On Windows only the user can read their own folder
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&part)?;
         file.write_all(&serde_json::to_vec(&keys)?)?;
         std::fs::rename(part, self.folder.join(KEYS))?;
         self.keys = keys;
@@ -475,13 +479,13 @@ mod tests {
 
     #[test]
     fn keeps_keys_private() {
-        use std::os::unix::fs::PermissionsExt;
         let folder = std::env::temp_dir().join(format!("devisio-keys-{}", std::process::id()));
         let mut keys = Keys::load(&folder);
         assert!(keys.known().is_empty());
         keys.set(Provider::Claude, " one\n").unwrap();
         keys.set(Provider::Local, "two").unwrap();
-        assert_eq!(folder.join(KEYS).metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&folder.join(KEYS).metadata().unwrap().permissions()) & 0o777, 0o600);
         let mut again = Keys::load(&folder);
         assert_eq!((again.get(Provider::Claude), again.get(Provider::Chatgpt)), (Some("one".into()), None));
         again.set(Provider::Claude, "").unwrap();

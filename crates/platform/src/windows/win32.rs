@@ -173,6 +173,13 @@ pub fn cursor(window: HWND) -> Option<((f64, f64), (u16, u16))> {
     Some(((share(at.x, width), share(at.y, height)), (size(width), size(height))))
 }
 
+/// Whether the mouse acts on this window, and not on one that lies above it, such as the price window.
+pub fn is_under_cursor(window: HWND) -> bool {
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: `at` lives until the call returns, and the other two take any place and handle
+    unsafe { GetCursorPos(&raw mut at) != 0 && GetAncestor(WindowFromPoint(at), GA_ROOT) == window }
+}
+
 /// What the window shows. A game in exclusive fullscreen may give a black picture or none.
 pub fn picture(window: HWND) -> Option<Picture> {
     let (width, height) = client_size(window).filter(|&(w, h)| w > 0 && h > 0)?;

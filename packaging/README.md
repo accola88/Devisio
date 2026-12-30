@@ -6,6 +6,7 @@
 | `release.sh` | a release on GitHub, which running copies find as an update | in use |
 | `arch` | Arch Linux, from the source this folder lies in: `makepkg -si` | tested |
 | `aur` | the AUR | builds from a local archive, not published |
+| `windows` | Windows, as a folder to unpack: `windows/build.sh`, needs Docker | starts under Wine with a stand-in for the game, not tried on Windows |
 | `flatpak` | all distributions | builds and runs on KDE Plasma 6 with a stand-in for the game, not published |
 
 ## Release on GitHub

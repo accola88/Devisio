@@ -17,6 +17,7 @@
   "o_layer": "Layer shell de Wayland",
   "o_x11": "X11",
   "o_window": "Solo ventana normal; usa un segundo monitor",
+  "o_windows": "Ventana sobre el juego, que no debe estar en pantalla completa exclusiva",
   "active": "Devisio activo",
   "off": "Desactivado",
   "on": "En %1",

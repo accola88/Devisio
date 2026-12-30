@@ -1,4 +1,6 @@
 //! Devisio, an overlay for Path of Exile 2.
+// Without this a black window stays open beside it
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod ai;
 mod bridge;
@@ -25,19 +27,30 @@ Starts Devisio in the background. If it already runs, the command goes to the ru
 `devisio run` is for the launch options of the game in Steam. Devisio then starts and ends with the game.
 `devisio mcp` is for AI programs: it speaks the Model Context Protocol over its input and output.";
 
+/// Windows shows nothing of what a program without a window writes. The file holds the last start only.
+#[cfg(windows)]
+fn log_file() -> Option<std::fs::File> {
+    std::fs::File::create(devisio_platform::runtime_folder()?.join("devisio.log")).ok()
+}
+
 fn main() {
     let command = std::env::args().nth(1);
     // Before anything else, since an update asks a new version this way whether it can start
     if command.as_deref() == Some("--version") {
         return println!("devisio {}", update::VERSION);
     }
-    let log = |level| {
+    let log = |level, _is_overlay: bool| {
         let mut builder = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(level));
         // It would log all bytes it sends, and with them the keys of AI providers
-        builder.filter_module("ureq_proto", log::LevelFilter::Info).init();
+        builder.filter_module("ureq_proto", log::LevelFilter::Info);
+        #[cfg(windows)]
+        if let Some(file) = _is_overlay.then(log_file).flatten() {
+            builder.target(env_logger::Target::Pipe(Box::new(file)));
+        }
+        builder.init();
     };
     if command.as_deref() == Some("mcp") {
-        log("warn");
+        log("warn", false);
         std::process::exit(mcp::run());
     }
     if command.as_deref() == Some("run") {
@@ -48,10 +61,11 @@ fn main() {
         println!("{USAGE}");
         std::process::exit(if is_help { 0 } else { 2 });
     }
-    log("info");
+    // Before the log, whose file belongs to the running program
     if instance::send(command.as_deref().unwrap_or("settings")) {
         return;
     }
+    log("info", true);
     if command.as_deref() == Some("quit") {
         return;
     }

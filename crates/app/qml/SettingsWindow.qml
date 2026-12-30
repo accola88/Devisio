@@ -296,7 +296,7 @@ Window {
                                     const s = win.system;
                                     if (!s)
                                         return [];
-                                    const start = [s.gamescope === null ? Texts.t("no_gamescope") : "gamescope " + s.gamescope + " " + Texts.t(s.gamescope_mode), s.proton].filter(x => x).join(", ");
+                                    const start = [s.overlay === "windows" ? "" : s.gamescope === null ? Texts.t("no_gamescope") : "gamescope " + s.gamescope + " " + Texts.t(s.gamescope_mode), s.proton].filter(x => x).join(", ");
                                     const display = [s.display ? Texts.t(s.display) : "", s.resolution].filter(x => x).join(", ");
                                     return [[Texts.t("f_game"), s.folder ?? Texts.t("f_no_game")], [Texts.t("f_start"), s.folder ? start : ""],
                                         [Texts.t("s_display"), display], [Texts.t("f_desktop"), s.desktop], [Texts.t("f_overlay"), Texts.t("o_" + s.overlay)]]

@@ -1,26 +1,31 @@
 # Windows
 
-Devisio does not run on Windows yet. This is what exists, and what is left.
+There is a first version for Windows. It was only tried under Wine so far, with a stand-in for the game.
 
-## Written, but never run on Windows
+```sh
+./packaging/windows/build.sh   # needs Docker, and makes target/windows/devisio-windows-x86_64.zip
+```
+
+## How it works
 
 `crates/platform/src/windows` has the link to the game: hotkeys, the copy command, the cursor, a picture of the game, the search for
 the installed game, and the autostart. It uses documented Windows functions only and never opens the memory of the game.
-`crates/core`, the command line and the control of a running Devisio are ready too.
 
-It can be checked from Linux:
+The windows of Devisio lie above the game as normal windows that never take the keyboard, except while the user types into them.
+`app/cpp/layer.h` stands in for the layer shell of Wayland, so the QML files are the same. A mask cuts each window to what it shows,
+and the mouse goes to the game everywhere else.
 
-```sh
-rustup target add x86_64-pc-windows-gnu
-cargo clippy --target x86_64-pc-windows-gnu -p devisio-platform --tests
-```
+Under Wine these work: the price check with its hotkey, ticking and typing in the price window, the keyboard going back to the game,
+closing with a click into the game, the settings, the main window and `devisio quit`. All tests run there too, except those of the
+plugins, which are shell scripts.
+
+`cargo clippy --target x86_64-pc-windows-gnu -p devisio-platform --tests` checks the link without Docker.
 
 ## Left to do
 
-- **Interface:** `app/cpp/desktop.cpp` uses LayerShellQt, D-Bus and KWin. On Windows these parts have to be left out. The
-  frameless window that stays on top, which it uses without a layer shell, should fit. Five QML files import
-  `org.kde.layershell` and need a stand-in for it.
-- **Installer** with the Qt libraries.
+- **Installer** and a signature. Until then Windows warns about an unknown publisher.
+- **Updates:** Devisio tells of a new version, but does not install it.
+- **Place of the game:** when it runs in a window, the marks on the stash are placed for the whole monitor.
 
 ## To find out on a real computer
 
@@ -29,3 +34,4 @@ cargo clippy --target x86_64-pc-windows-gnu -p devisio-platform --tests
 - Whether `PrintWindow` gives a picture of the game, with HDR and in exclusive fullscreen.
 - Where the version from the official site is installed. The registry key for it is a guess.
 - With the game running as administrator, Devisio cannot send it anything.
+- Whether the windows are transparent, which Wine does not show.

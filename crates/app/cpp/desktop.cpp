@@ -1,9 +1,6 @@
 #include "desktop.h"
-#include <LayerShellQt/Window>
 #include <QApplication>
 #include <QCursor>
-#include <QDBusConnection>
-#include <QDBusMessage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryFile>
@@ -15,10 +12,21 @@
 #include <QStyleHints>
 #include <QTimer>
 #include <QtQml>
+#ifdef Q_OS_LINUX
+#include <LayerShellQt/Window>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#else
+#include "layer.h"
+#endif
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
 
+#ifdef Q_OS_LINUX
 /// Runs inside KWin and tells where the game is, whenever that changes.
 static const char *const watcher = R"(
 const isGame = w => /^(gamescope|steam_app_2694490)$/i.test(String(w.resourceClass)) && w.normalWindow;
@@ -44,13 +52,19 @@ static QDBusMessage scripting(const char *method, const QVariantList &arguments 
   return QDBusConnection::sessionBus().call(call, QDBus::Block, 1000);
 }
 
+static bool isKde() { return qgetenv("XDG_CURRENT_DESKTOP").contains("KDE"); }
+#endif
+
 static bool isLayer() { return qgetenv("DEVISIO_OVERLAY") == "layer"; }
 
-static bool isKde() { return qgetenv("XDG_CURRENT_DESKTOP").contains("KDE"); }
+/// Whether the mask of a window cuts off its picture too, and not only its input.
+static bool cutsPicture() { return QGuiApplication::platformName() == "xcb" || QGuiApplication::platformName() == "windows"; }
 
 Desktop::~Desktop() {
+#ifdef Q_OS_LINUX
   if (isKde())
     scripting("unloadScript", {"devisio"});
+#endif
 }
 
 void Desktop::gameMoved(const QString &json) {
@@ -59,6 +73,7 @@ void Desktop::gameMoved(const QString &json) {
 }
 
 Desktop::Desktop() {
+#ifdef Q_OS_LINUX
   auto bus = QDBusConnection::sessionBus();
   QTemporaryFile script;
   // In a Flatpak, KWin sees only this folder under the same path
@@ -72,6 +87,7 @@ Desktop::Desktop() {
     // Answers once KWin has read the file, which goes away here
     scripting("start");
   }
+#endif
   tray.setContextMenu(&menu);
   connect(&tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
     if (reason != QSystemTrayIcon::Context)
@@ -145,6 +161,7 @@ bool Desktop::canType() const {
 }
 
 QString Desktop::activeMonitor() const {
+#ifdef Q_OS_LINUX
   // Only KWin tells. Elsewhere the layer shell picks the active monitor, and X11 knows where the cursor is
   if (isKde()) {
     const auto ask = QDBusMessage::createMethodCall("org.kde.KWin", "/KWin", "org.kde.KWin", "activeOutputName");
@@ -155,6 +172,7 @@ QString Desktop::activeMonitor() const {
   }
   if (isLayer())
     return {};
+#endif
   const QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
   return (screen ? screen : QGuiApplication::primaryScreen())->name();
 }
@@ -163,6 +181,7 @@ void Desktop::show(QWindow *window, const QString &monitor, const QString &side,
   if (!window)
     return;
   QScreen *screen = screenNamed(monitor);
+#ifdef Q_OS_LINUX
   if (isLayer()) {
     // A layer surface keeps the monitor it was opened on, so a move needs a new one
     if (window->isVisible() && screen && window->screen() == screen)
@@ -178,12 +197,15 @@ void Desktop::show(QWindow *window, const QString &monitor, const QString &side,
     window->show();
     return;
   }
+#endif
   if (!screen)
     screen = QGuiApplication::primaryScreen();
   const bool isX11 = QGuiApplication::platformName() == "xcb";
   if (!window->isVisible())
     window->setFlags((window->flags() & Qt::WindowTransparentForInput) | Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
-                     (isX11 ? Qt::X11BypassWindowManagerHint : Qt::WindowFlags()));
+                     (isX11 ? Qt::X11BypassWindowManagerHint : Qt::WindowFlags()) |
+                     // Else the game would lose the keyboard, and Devisio its hotkeys, whenever a window opens
+                     (QGuiApplication::platformName() == "windows" ? Qt::WindowDoesNotAcceptFocus : Qt::WindowFlags()));
   const QRect room = screen->geometry();
   const int left = side == "left"    ? inset
                    : side == "right" ? room.width() - window->width() - inset
@@ -204,22 +226,38 @@ void Desktop::setInputArea(QWindow *window, const QRect &area) const {
 void Desktop::setInputAreas(QWindow *window, const QVariantList &areas, const QVariantList &visible) const {
   if (!window)
     return;
-  const bool isX11 = QGuiApplication::platformName() == "xcb";
-  window->setFlag(Qt::WindowTransparentForInput, isX11 && areas.isEmpty());
+  window->setFlag(Qt::WindowTransparentForInput, cutsPicture() && areas.isEmpty());
   QRegion region;
-  for (const QVariant &area : isX11 ? visible : areas)
+  for (const QVariant &area : cutsPicture() ? visible : areas)
     region += area.toRectF().toAlignedRect();
   // An empty region would mean the whole window
   window->setMask(region.isEmpty() ? QRegion(-2, -2, 1, 1) : region);
   window->requestUpdate();
 }
 
+#ifdef Q_OS_WIN
+/// The window that had the keyboard before Devisio took it.
+static HWND before = nullptr;
+#endif
+
 void Desktop::takeKeyboard(QWindow *window) const {
+#ifdef Q_OS_WIN
+  if (const HWND front = GetForegroundWindow(); front != reinterpret_cast<HWND>(window->winId()))
+    before = front;
+  window->setFlag(Qt::WindowDoesNotAcceptFocus, false);
+#endif
   if (!isLayer())
     window->requestActivate();
 }
 
 void Desktop::returnKeyboard(QWindow *window) const {
+#ifdef Q_OS_WIN
+  window->setFlag(Qt::WindowDoesNotAcceptFocus, true);
+  // Not when the user went to another window meanwhile
+  if (before && GetForegroundWindow() == reinterpret_cast<HWND>(window->winId()))
+    SetForegroundWindow(before);
+  before = nullptr;
+#endif
   // KWin leaves the keyboard with a layer surface until that goes away
   if (isLayer() && window->isVisible()) {
     window->hide();
@@ -233,7 +271,7 @@ void Desktop::freeWhenClosed(QWindow *window) {
     return;
   quick->setPersistentGraphics(false);
   quick->setPersistentSceneGraph(false);
-  connect(quick, &QWindow::visibleChanged, this, [](bool visible) {
+  connect(quick, &QWindow::visibleChanged, this, []([[maybe_unused]] bool visible) {
 #ifdef __GLIBC__
     // The memory that the window used is free then, but only this hands it back to the system
     if (!visible)
@@ -255,6 +293,10 @@ int runInterface() {
   QApplication::setQuitOnLastWindowClosed(false);
   qmlRegisterSingletonType<Desktop>("Devisio.Native", 1, 0, "Desktop",
                                     [](QQmlEngine *, QJSEngine *) -> QObject * { return new Desktop; });
+#ifndef Q_OS_LINUX
+  qmlRegisterUncreatableType<LayerWindow>("org.kde.layershell", 1, 0, "Window", "It is only attached to windows");
+  qmlRegisterAnonymousType<LayerMargins>("org.kde.layershell", 1);
+#endif
   QQmlApplicationEngine engine;
   engine.load(QUrl("qrc:/qt/qml/Devisio/qml/Main.qml"));
   return engine.rootObjects().isEmpty() ? 1 : QApplication::exec();

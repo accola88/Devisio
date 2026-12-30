@@ -155,6 +155,8 @@ impl Game {
         win32::dispatch(message);
         let place = || win32::cursor(self.window).unwrap_or_default();
         let touch = match input {
+            // The user works with a window of Devisio, while the game keeps the keyboard
+            Some(Input::Click | Input::Wheel { .. }) if !win32::is_under_cursor(self.window) => return,
             Some(Input::Key { code, is_down }) => {
                 let is_released_one = self.released.is_some_and(|r| r.key == code);
                 if is_released_one && !is_down {

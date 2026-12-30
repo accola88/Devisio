@@ -2,6 +2,7 @@
 
 ## 0.1.1 (not published yet)
 
+- There is a first version for Windows to test, as a folder to unpack. It was only tried under Wine so far, not on Windows itself.
 - The whole currency tab counts for your wealth with one key: open it in your stash and press `F6`. Devisio reads what lies in
   each cell and how many, also in the free cells at the bottom, and tells what it could not read. A cell under a window of the
   game stays as it was. It works at every resolution; below 1080p more cells stay unread.

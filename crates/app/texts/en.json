@@ -17,6 +17,7 @@
   "o_layer": "Wayland layer shell",
   "o_x11": "X11",
   "o_window": "Normal window only, please use a second monitor",
+  "o_windows": "Window above the game, which must not run in exclusive fullscreen",
   "active": "Devisio active",
   "off": "Switched off",
   "on": "On %1",

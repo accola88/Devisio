@@ -2129,6 +2129,8 @@ fn system_view() -> SystemView {
         overlay: match system.overlay {
             Overlay::Layer => "layer",
             Overlay::X11 => "x11",
+            // Windows can keep a normal window above the game
+            Overlay::Window if cfg!(windows) => "windows",
             Overlay::Window => "window",
         },
         folder: game.as_ref().map(|g| g.folder.display().to_string()),

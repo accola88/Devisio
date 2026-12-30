@@ -303,7 +303,11 @@ fn written(command: &[String]) -> String {
 fn run(folder: &Path, manifest: &Manifest, start: u64, on_said: impl Fn(Said) + Send + 'static) -> std::io::Result<Running> {
     let (program, args) = manifest.command.split_first().expect("the manifest was checked");
     let program = if program.contains('/') { folder.join(program) } else { PathBuf::from(program) };
-    let mut child = Command::new(program).args(args).current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let mut command = Command::new(program);
+    // Else a black window opens over the game
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    let mut child = command.args(args).current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let (mut stdin, stdout) = (child.stdin.take().expect("it is piped"), child.stdout.take().expect("it is piped"));
     let child = Arc::new(Mutex::new(child));
     lock(&RUNNING).push(child.clone());
@@ -400,6 +404,8 @@ mod tests {
         assert!(matches!(read_answer(line), Ok(Answer::Item { number: 7, rows }) if rows[0].color == "good"));
     }
 
+    // Its plugins are shell scripts
+    #[cfg(unix)]
     #[test]
     fn talks_with_a_plugin() {
         let place = Place::new("talk");
@@ -424,6 +430,8 @@ mod tests {
         assert!(!plugins.wants("item"));
     }
 
+    // Its plugins are shell scripts
+    #[cfg(unix)]
     #[test]
     fn another_command_needs_a_new_yes() {
         let place = Place::new("changed");
@@ -442,6 +450,8 @@ mod tests {
         assert_ne!(stored(&["a b".into()]), stored(&["a".into(), "b".into()]));
     }
 
+    // Its plugins are shell scripts
+    #[cfg(unix)]
     #[test]
     fn ends_one_that_says_too_much() {
         let place = Place::new("much");
@@ -458,6 +468,8 @@ mod tests {
         assert!(plugins.all["loud"].running.is_none());
     }
 
+    // Its plugins are shell scripts
+    #[cfg(unix)]
     #[test]
     fn ends_one_that_does_not_listen() {
         let place = Place::new("deaf");

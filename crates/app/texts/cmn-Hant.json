@@ -17,6 +17,7 @@
   "o_layer": "Wayland layer shell",
   "o_x11": "X11",
   "o_window": "只能用一般視窗，請使用第二個螢幕",
+  "o_windows": "視窗顯示在遊戲上方，遊戲不可使用獨佔全螢幕",
   "active": "Devisio 運作中",
   "off": "已停用",
   "on": "在 %1 上",
