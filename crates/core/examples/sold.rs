@@ -11,7 +11,7 @@
 mod common;
 
 use common::{exchange, lines, now, write, HOUR};
-use devisio_core::{exchange::Exchange, filters::stat_filters, listing_text::item_text, lists::TradeLists, parser::parse, pricing::{find, Fit}, trade::*, wants::wanted};
+use devisio_core::{exchange::Exchange, filters::stat_filters, learned::Learned, listing_text::item_text, lists::TradeLists, parser::parse, pricing::{find, Fit}, trade::*, wants::wanted};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -79,6 +79,8 @@ fn lists() -> TradeLists {
 fn client(league: &str) -> TradeClient {
     let client = TradeClient::of_user().background();
     client.set_traded(league, exchange().rates());
+    // With a file it learns like the program does
+    client.set_learned(std::env::var("LEARNED").ok().map(|file| std::fs::read_to_string(file).ok().map_or_else(Learned::default, |text| serde_json::from_str(&text).expect("what was learned"))));
     client
 }
 
@@ -133,20 +135,35 @@ fn chosen(file: &str) {
     for line in lines(file) {
         let item = parse(line["text"].as_str().unwrap_or_default(), &lists);
         let filters: Vec<_> = item.iter().flat_map(|i| stat_filters(i, 10.0, true)).filter(|f| !f.hidden).collect();
-        let next: Vec<&str> = item.iter().flat_map(|i| wanted(&filters, i)).map(|n| filters[n].refs.as_str()).collect();
+        let next: Vec<&str> = item.iter().flat_map(|i| wanted(&filters, i, None)).map(|n| filters[n].refs.as_str()).collect();
         let part = |on: bool| filters.iter().filter(|f| f.enabled == on).map(|f| format!("{} {:?} {}", f.tag, f.tier, f.refs)).collect::<Vec<_>>();
         println!("{}", json!({ "id": line["id"], "chosen": part(true), "others": part(false), "next": next }));
     }
 }
 
-/// What the searches of other programs find for the same item: a name and a file with the search for each id.
-fn rivals(client: &TradeClient, league: &str, files: &[String], id: &Value) -> Value {
+/// The search without what makes no difference: modifiers that are off, and the order of the others.
+fn essence(body: &Value) -> Value {
+    let mut body = body.clone();
+    for group in body["query"]["stats"].as_array_mut().into_iter().flatten() {
+        if let Some(filters) = group["filters"].as_array_mut() {
+            filters.retain(|filter| filter["disabled"] != true);
+            filters.iter_mut().filter_map(Value::as_object_mut).for_each(|filter| drop(filter.remove("disabled")));
+            filters.sort_by_key(Value::to_string);
+        }
+    }
+    body
+}
+
+/// What the searches of other programs find for the same item: a name and a file with the search for each id. One that is
+/// the same as in `own` needs no more requests.
+fn rivals(client: &TradeClient, league: &str, files: &[String], id: &Value, own: &[Value]) -> Value {
     let mut out = serde_json::Map::new();
     for file in files {
         let Some(body) = lines(file).into_iter().find(|l| l["id"] == *id).map(|l| l["body"].clone()).filter(Value::is_object) else { continue };
-        let Some(found) = patient(|| client.search(league, &body, 20)) else { continue };
+        let same = own.iter().find(|own| essence(own) == essence(&body));
+        let Some(found) = patient(|| client.search(league, same.unwrap_or(&body), if file.starts_with('E') { 10 } else { 20 })) else { continue };
         let asks: Vec<_> = found.listings.iter().map(|l| (l.exalted, l.age as u64, &l.seller, l.instant)).collect();
-        out.insert(file.clone(), json!({ "total": found.total, "asks": asks }));
+        out.insert(file.clone(), json!({ "total": found.total, "asks": asks, "same": same.is_some() }));
     }
     Value::Object(out)
 }
@@ -160,6 +177,13 @@ fn price(file: &str, minutes: u64, count: usize, others: &[String]) {
         let due = line["time"].as_u64().unwrap_or(0) + minutes * 60;
         std::thread::sleep(Duration::from_secs(due.saturating_sub(now())));
         let ids: Vec<String> = line["ids"].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(str::to_owned)).collect();
+        // A run that was cut short, or got what is sold from another one, need not ask again
+        let is_known = |id: &String| lines.iter().any(|l| l["id"] == **id && l["gone"].is_boolean());
+        if ids.iter().all(is_known) {
+            let is_gone = |was: &&Value| lines.iter().any(|l| l["id"] == was["id"] && l["gone"] == true);
+            gone.extend(line["listings"].as_array().into_iter().flatten().filter(is_gone).map(|was| json!({ "kind": line["kind"], "was": was })));
+            continue;
+        }
         let Some(later) = patient(|| client.account_fetch(line["search"].as_str().unwrap_or_default(), &ids)) else { continue };
         for was in line["listings"].as_array().into_iter().flatten() {
             let is = later.iter().find(|l| l["id"] == was["id"]);
@@ -202,7 +226,14 @@ fn price(file: &str, minutes: u64, count: usize, others: &[String]) {
         let filters = stat_filters(&item, 10.0, true);
         let search = Search::for_item(&item);
         let Some(found) = patient(|| find(&client, &league, &item, &search, &filters, Fit::Both)) else { continue };
-        let rivals = rivals(&client, &league, others, &was["id"]);
+        // The same without what Devisio added, at the same moment
+        let before = found.narrowed.as_ref().and_then(|_| patient(|| find(&client, &league, &item, &search, &filters, Fit::Wider)));
+        let own = [&filters[..], found.narrowed.as_deref().unwrap_or(&filters)].map(|filters| query(&item, &search, filters));
+        let filters = found.narrowed.as_deref().unwrap_or(&filters);
+        if let Ok(file) = std::env::var("LEARNED") {
+            client.with_learned(|learned| std::fs::write(file, serde_json::to_string(&learned).expect("plain data"))).expect("the file");
+        }
+        let rivals = rivals(&client, &league, others, &was["id"], &own);
         done += 1;
         let chosen: Vec<&str> = filters.iter().filter(|f| f.enabled).map(|f| f.text.as_str()).collect();
         let show = |p: &Option<devisio_core::pricing::Price>| p.map(|p| p.exalted);
@@ -211,6 +242,7 @@ fn price(file: &str, minutes: u64, count: usize, others: &[String]) {
             "id": was["id"], "rivals": rivals, "kind": kind, "name": item.info.ref_name, "base": was["item"]["baseType"], "corrupted": item.corrupted, "sold": amount * rate,
             "quick": show(&found.quick), "fair": show(&found.fair), "high": show(&found.high), "reliability": found.reliability,
             "similar": found.similar, "total": found.total, "sellers": found.sellers, "left_out": found.left_out, "chosen": chosen,
+            "before": before.map(|b| json!({ "total": b.total, "quick": show(&b.quick), "fair": show(&b.fair), "high": show(&b.high), "reliability": b.reliability, "similar": b.similar })),
             "asks": found.listings.iter().map(|l| (l.price.map(|p| p.exalted), l.age as u64, &l.seller)).collect::<Vec<_>>(), "text": text,
         }));
     }
@@ -238,6 +270,21 @@ fn goods() {
     }
 }
 
+/// Loads the newest hours of the exchange into the file that `EXCHANGE` names.
+fn hours() {
+    let (file, league) = (std::env::var("EXCHANGE").expect("EXCHANGE"), std::env::var("LEAGUE").expect("LEAGUE"));
+    let (client, mut all) = (TradeClient::of_user(), exchange());
+    for hour in all.missing(now()) {
+        match client.public(&devisio_core::exchange::url(hour)) {
+            Ok(answer) => devisio_core::exchange::read_hour(&answer, hour, &league).into_iter().for_each(|trades| all.add(hour, trades)),
+            Err(e) => eprintln!("{e}"),
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    std::fs::write(file, serde_json::to_string(&all).expect("plain data")).expect("the file");
+    eprintln!("a Divine Orb costs {:?} Exalted Orbs", all.rates().get("divine"));
+}
+
 /// What Devisio says now about everything on the exchange, to compare it with other sites.
 fn prices() {
     let all = exchange();
@@ -262,6 +309,7 @@ fn main() {
         ["chosen", file] => chosen(file),
         ["goods"] => goods(),
         ["prices"] => prices(),
-        _ => eprintln!("sold watch FILE [rare|unique] | sold watch FILE CATEGORY MODIFIERS | sold texts FILE | sold chosen FILE | sold price FILE MINUTES COUNT [SEARCHES...] | sold goods | sold prices"),
+        ["hours"] => hours(),
+        _ => eprintln!("sold watch FILE [rare|unique] | sold watch FILE CATEGORY MODIFIERS | sold texts FILE | sold chosen FILE | sold price FILE MINUTES COUNT [SEARCHES...] | sold goods | sold prices | sold hours"),
     }
 }

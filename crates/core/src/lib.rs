@@ -20,6 +20,7 @@ pub mod guide;
 pub mod history;
 pub mod import;
 pub mod item;
+pub mod learned;
 pub mod links;
 pub mod listing_text;
 pub mod lists;

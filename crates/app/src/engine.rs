@@ -54,6 +54,7 @@ use devisio_core::stash::{self as tabs, Asked, Found, NotShown, StashItem, Worth
 use devisio_core::suggest;
 use devisio_core::store::{data_folder, private_folder, Store};
 use devisio_core::totals::{Change as TotalChange, Sums};
+use devisio_core::learned::Learned;
 use devisio_core::trade::{Search, TradeClient, TradeError};
 use devisio_platform::{follow, set_autostart, Action, Chord, Follower, GameEvent, Link, Overlay, Picture, Typing, Watch};
 use serde::{Deserialize, Serialize};
@@ -64,6 +65,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+const LEARNED: &str = "learned.json";
+const KEEP_LEARNED: Duration = Duration::from_secs(120);
 const LISTS_AGE: Duration = Duration::from_secs(24 * 3600);
 const TICK: Duration = Duration::from_secs(60);
 /// Between two tries to load what the server refuses.
@@ -486,6 +489,8 @@ struct Engine {
     /// When the site told them, or 0.
     leagues_at: u64,
     client: Arc<TradeClient>,
+    /// When it last stored what the offers told.
+    kept_learned: Instant,
     /// None while Devisio is switched off.
     /// The waystone that was checked last for its dangers.
     map: Option<(Item, Cursor)>,
@@ -633,6 +638,7 @@ impl Engine {
             found: None,
             recent: Vec::new(),
             notes_price: false,
+            kept_learned: Instant::now(),
             keys,
             newest: Arc::default(),
             journal: Journal::new(Store::of_user()),
@@ -679,6 +685,7 @@ impl Engine {
         self.renew_gear();
         self.load_tags();
         self.load_recent();
+        self.start_learning();
         self.approved = self.data.load("plugins.json");
         self.load_guide();
         self.follow_log();
@@ -715,11 +722,29 @@ impl Engine {
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
             }
+            if self.kept_learned.elapsed() >= KEEP_LEARNED {
+                self.keep_learned();
+            }
             self.load_exchange();
             self.work_on_quotes();
             self.work_on_stash();
             if self.config.updates && Instant::now() >= self.next_look {
                 self.look_for_update(false);
+            }
+        }
+    }
+
+    /// The offers of the user's own searches tell what modifiers are worth. This belongs to the prices that Devisio notes.
+    fn start_learning(&mut self) {
+        let learned = self.is_on("market").then(|| self.data.load::<Learned>(LEARNED)).map(|l| if l.is_sane() { l } else { Learned::default() });
+        self.client.set_learned(learned);
+    }
+
+    fn keep_learned(&mut self) {
+        self.kept_learned = Instant::now();
+        if let Some(learned) = self.client.newly_learned() {
+            if let Err(e) = self.data.save_small(LEARNED, &learned) {
+                log::warn!("cannot store what the offers told: {e}");
             }
         }
     }
@@ -797,6 +822,7 @@ impl Engine {
             Message::Command(command) => {
                 if command == "quit" {
                     self.journal.close();
+                    self.keep_learned();
                 }
                 (self.emit)(Event::Command { command });
             }
@@ -833,6 +859,7 @@ impl Engine {
             // The new version starts when this one ends
             Message::Installed(Ok(())) => {
                 self.journal.close();
+                self.keep_learned();
                 (self.emit)(Event::Command { command: "quit".into() });
             }
             Message::Installed(Err(e)) => {
@@ -919,6 +946,7 @@ impl Engine {
             Request::Preview => self.price_check(SAMPLE, None),
             Request::Quit => {
                 self.journal.close();
+                self.keep_learned();
                 (self.emit)(Event::Command { command: "quit".into() });
             }
             Request::ValueOf { index, filters, options } => self.value_of_filter(index, &filters, &options),
@@ -2013,6 +2041,10 @@ impl Engine {
         }
         if old.autostart != self.config.autostart {
             self.apply_autostart();
+        }
+        if old.off.contains("market") != self.config.off.contains("market") {
+            self.keep_learned();
+            self.start_learning();
         }
         if (old.language, old.off) != (self.config.language.clone(), self.config.off.clone()) {
             self.show_market();

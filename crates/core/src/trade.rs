@@ -2,6 +2,7 @@
 
 use crate::estimate::{exchange_rate, Ask};
 use crate::filters::StatFilter;
+use crate::learned::{number, Learned};
 use crate::item::*;
 use crate::lists::TradeLists;
 use crate::ratelimit::RateLimiter;
@@ -97,6 +98,8 @@ pub struct Search {
 
 /// Unidentified items from this tier on are worth more than others.
 const GOOD_TIER: u32 = 5;
+/// Up to this tier a modifier of an offer tells what a buyer pays for it.
+const GOOD_TIER_OF_MODIFIER: u32 = 3;
 /// No modifier of equipment needs a higher item level.
 const HIGHEST_NEED: u32 = 82;
 
@@ -331,8 +334,18 @@ fn encode(text: &str) -> String {
     text.bytes().map(byte).collect()
 }
 
+/// A modifier of an offer.
 #[derive(Debug, Clone, PartialEq)]
+pub struct Trait {
+    pub stat: u64,
+    /// One of the better tiers.
+    pub is_good: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Listing {
+    pub id: String,
+    pub traits: Vec<Trait>,
     pub amount: f64,
     pub currency: String,
     /// In Exalted Orbs, when the rate of the currency is known.
@@ -402,6 +415,12 @@ fn read_listing(result: &Value, now: OffsetDateTime) -> Option<Listing> {
         let mods = item[key].as_array().into_iter().flatten();
         mods.filter_map(|m| m.as_str().or(m["description"].as_str())).map(without_links).collect::<Vec<_>>()
     };
+    let own = ["explicitMods", "fracturedMods", "craftedMods", "desecratedMods"].iter().flat_map(|key| item[*key].as_array().into_iter().flatten());
+    let one = |modifier: &Value| {
+        // Several modifiers can make one line. A tier reads like `P3`, and a jewel has none
+        let tiers = modifier["mods"].as_array().into_iter().flatten().filter_map(|m| m["tier"].as_str()?.trim_start_matches(char::is_alphabetic).parse::<u32>().ok());
+        Some(Trait { stat: number(modifier["hash"].as_str()?)?, is_good: tiers.min().is_none_or(|tier| tier <= GOOD_TIER_OF_MODIFIER) })
+    };
     let kinds = ["enchantMods", "runeMods", "implicitMods", "fracturedMods", "explicitMods", "craftedMods", "desecratedMods"];
     let quality = item["properties"].as_array().into_iter().flatten().find(|p| p["type"] == 6);
     Some(Listing {
@@ -418,6 +437,8 @@ fn read_listing(result: &Value, now: OffsetDateTime) -> Option<Listing> {
         corrupted: item["corrupted"].as_bool().unwrap_or(false),
         stock: None,
         mods: kinds.iter().flat_map(|k| lines(k)).collect(),
+        id: result["id"].as_str().unwrap_or_default().to_owned(),
+        traits: own.filter_map(one).collect(),
     })
 }
 
@@ -439,6 +460,7 @@ fn read_offer(result: &Value, now: OffsetDateTime) -> Option<Listing> {
         corrupted: false,
         stock: offer["item"]["stock"].as_u64(),
         mods: Vec::new(),
+        ..Listing::default()
     })
 }
 
@@ -554,6 +576,9 @@ pub struct TradeClient {
     is_background: bool,
 }
 
+/// The site sends 100, far more than anyone asks for.
+const MOST_IDS: usize = 40;
+
 /// The answer to a search: the ids of the cheapest offers, and how many there are.
 #[derive(Clone)]
 struct Found {
@@ -574,6 +599,8 @@ pub struct Shared {
     traded: Mutex<Option<TradedRates>>,
     /// The account of the user, or nothing while it is unknown.
     account: Mutex<String>,
+    /// What the offers so far told about the modifiers, or nothing while the user does not want that.
+    learned: Mutex<Option<Learned>>,
 }
 
 impl Deref for TradeClient {
@@ -609,6 +636,7 @@ impl TradeClient {
             rates: Mutex::default(),
             traded: Mutex::default(),
             account: Mutex::default(),
+            learned: Mutex::default(),
         };
         Self { shared: Arc::new(shared), is_background: false }
     }
@@ -716,6 +744,7 @@ impl TradeClient {
         let answer = self.request(Policy::Search, &format!("search/poe2/{}", encode(league)), Some(query))?;
         let ids: Vec<String> = answer["result"].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(str::to_owned)).collect();
         let total = answer["total"].as_u64().unwrap_or(ids.len() as u64) as usize;
+        let ids = ids.into_iter().take(MOST_IDS).collect();
         let found = Found { id: answer["id"].as_str().unwrap_or_default().to_owned(), total, ids };
         let mut kept = lock(&self.found);
         kept.retain(|_, (at, _)| is_younger(*at, CACHE_AGE));
@@ -816,6 +845,32 @@ impl TradeClient {
             listing.mine = !account.is_empty() && listing.seller.eq_ignore_ascii_case(&account);
             let rate = *rates.entry(listing.currency.clone()).or_insert_with(|| self.rate(league, &listing.currency));
             listing.exalted = rate.map(|rate| rate * listing.amount);
+        }
+    }
+
+    /// Starts with what was learned before, or stops learning.
+    pub fn set_learned(&self, learned: Option<Learned>) {
+        *lock(&self.learned) = learned;
+    }
+
+    /// What was learned, when that is more than at the last time this was asked.
+    pub fn newly_learned(&self) -> Option<Learned> {
+        let mut learned = lock(&self.learned);
+        let learned = learned.as_mut().filter(|learned| learned.is_new)?;
+        learned.is_new = false;
+        Some(learned.clone())
+    }
+
+    /// Looks at what was learned, without a copy of it.
+    pub fn with_learned<T>(&self, look: impl FnOnce(Option<&Learned>) -> T) -> T {
+        look(lock(&self.learned).as_ref())
+    }
+
+    /// Lets it learn from the offers of a search.
+    pub fn learn(&self, league: &str, category: &str, offers: &[Listing]) {
+        if let Some(learned) = lock(&self.learned).as_mut() {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+            learned.learn(league, category, offers, now);
         }
     }
 
@@ -1033,7 +1088,7 @@ mod tests {
     fn knows_when_the_first_sellers_agree() {
         let ask = |n: usize, amount: f64, currency: &str| Listing {
             amount, currency: currency.into(), exalted: None, seller: format!("s{n}"), mine: false, online: false, instant: true,
-            age: 60.0, item_level: None, quality: None, corrupted: false, stock: None, mods: Vec::new(),
+            age: 60.0, item_level: None, quality: None, corrupted: false, stock: None, ..Listing::default()
         };
         let mut near: Vec<Listing> = (0..10).map(|n| ask(n, 20.0 + (n / 5) as f64, "exalted")).collect();
         assert!(do_agree(&near, AGREEMENT));

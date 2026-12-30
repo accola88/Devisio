@@ -18,6 +18,7 @@ use devisio_core::item::Item;
 use devisio_core::lists::TradeLists;
 use devisio_core::parser::parse;
 use devisio_core::store::Store;
+use devisio_core::learned::Learned;
 use devisio_core::trade::{Search, TradeClient};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -514,7 +515,10 @@ fn traded(goods: &Exchange, name: &str) -> Option<Value> {
 
 /// Serves until the AI program ends the connection.
 pub fn run() -> i32 {
-    let tools = Tools { client: TradeClient::of_user().background(), lists: OnceLock::new(), league: Mutex::default(), exchange: Mutex::default() };
+    let client = TradeClient::of_user().background();
+    // Only the program itself stores what it learns
+    client.set_learned(Some(Store::of_user().reading_only().load::<Learned>("learned.json")).filter(Learned::is_sane));
+    let tools = Tools { client, lists: OnceLock::new(), league: Mutex::default(), exchange: Mutex::default() };
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(runtime) => runtime,
         Err(e) => {

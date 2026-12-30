@@ -46,7 +46,7 @@ const FAR_TOO_MANY: usize = 1000;
 /// Fewer items than this make no price.
 const FEWEST: usize = 5;
 /// Each step costs a request.
-const STEPS: usize = 3;
+const STEPS: usize = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilterEdit {
@@ -273,14 +273,14 @@ fn misses_worth(item: &Item, filters: &[StatFilter]) -> bool {
 }
 
 /// Adds what else the buyers of this type of item want, until the search finds few enough items that are really like it.
-/// `None` when that changes nothing. `count` tells how many items a search finds, and `has_room` whether to ask once more.
+/// `None` when that changes nothing. `order` tells which filters to add, `count` how many items a search finds, and `has_room` whether to ask once more.
 fn narrow(
-    item: &Item,
     filters: &[StatFilter],
+    order: Vec<usize>,
     count: impl Fn(&[StatFilter]) -> Result<usize, TradeError>,
     has_room: impl Fn() -> bool,
 ) -> Result<Option<Vec<StatFilter>>, TradeError> {
-    let mut left: VecDeque<usize> = wanted(filters, item).into();
+    let mut left: VecDeque<usize> = order.into();
     if left.is_empty() {
         return Ok(None);
     }
@@ -326,7 +326,8 @@ pub fn find(
     fit: Fit,
 ) -> Result<Results, TradeError> {
     let narrowed = if fit.is_narrower() && search.max_price.is_none() && !item.is_goods() {
-        narrow(item, filters, |filters| client.count(league, &query(item, search, filters)), || client.has_room())?
+        let order = client.with_learned(|learned| wanted(filters, item, learned.map(|learned| (learned, league))));
+        narrow(filters, order, |filters| client.count(league, &query(item, search, filters)), || client.has_room())?
     } else {
         None
     };
@@ -366,6 +367,10 @@ pub fn find(
                 break;
             }
         }
+    }
+    // Of many more items the cheapest are those whose other modifiers are worth nothing
+    if item.rarity == Some(Rarity::Rare) && found.total <= ALIKE && !found.is_exchange && search.max_price.is_none() {
+        client.learn(league, item.category.as_deref().unwrap_or_default(), &found.listings);
     }
     if let Some(worth) = &mut worth {
         // The cheapest of so many are far below what most of them cost. Copies of a unique are more alike
@@ -464,6 +469,7 @@ mod tests {
             corrupted: false,
             stock: None,
             mods: Vec::new(),
+            ..Listing::default()
         };
         let listings: Vec<Listing> = prices.iter().enumerate().map(one).collect();
         Listings { id: "a".into(), total: listings.len(), is_exchange: false, is_partial: false, listings }
@@ -504,7 +510,7 @@ mod tests {
             { Suffix Modifier \"of Infection\" (Tier: 1) }\n6(6-9)% increased Poison Duration\n";
         let item = crate::parser::parse(text, &crate::lists::TradeLists::default()).unwrap();
         let filters = filters::stat_filters(&item, 10.0, true);
-        assert_eq!((filters.iter().filter(|f| f.enabled).count(), wanted(&filters, &item).len()), (1, 3));
+        assert_eq!((filters.iter().filter(|f| f.enabled).count(), wanted(&filters, &item, None).len()), (1, 3));
         (item, filters)
     }
 
@@ -518,7 +524,7 @@ mod tests {
             asked.set(asked.get() + 1);
             Ok(totals[on(filters) - 1])
         };
-        let used = narrow(&item, &filters, count, || true).unwrap();
+        let used = narrow(&filters, wanted(&filters, &item, None), count, || true).unwrap();
         (used.map_or(1, |used| on(&used)), asked.get())
     }
 
@@ -534,7 +540,7 @@ mod tests {
     #[test]
     fn a_narrower_search_still_finds_enough() {
         // Two at once leave nothing, so it takes one of them
-        assert_eq!(narrowed([10_000, 300, 2, 0]), (2, 4));
+        assert_eq!(narrowed([10_000, 300, 2, 0]), (2, 5));
         // What no other item has does not count
         assert_eq!(narrowed([800, 1, 1, 0]), (1, 4));
     }
@@ -547,11 +553,11 @@ mod tests {
             asked.set(asked.get() + 1);
             if asked.get() < 3 { Ok(900) } else { Err(TradeError::Site("busy".into())) }
         };
-        let used = narrow(&item, &filters, count, || true).unwrap().unwrap();
+        let used = narrow(&filters, wanted(&filters, &item, None), count, || true).unwrap().unwrap();
         assert_eq!((used.iter().filter(|f| f.enabled).count(), asked.get()), (2, 3));
-        assert!(narrow(&item, &filters, |_| Err(TradeError::Site("down".into())), || true).is_err());
+        assert!(narrow(&filters, wanted(&filters, &item, None), |_| Err(TradeError::Site("down".into())), || true).is_err());
         // Without room for more it stays as it is
-        assert!(narrow(&item, &filters, |_| Ok(9000), || false).unwrap().is_none());
+        assert!(narrow(&filters, wanted(&filters, &item, None), |_| Ok(9000), || false).unwrap().is_none());
     }
 
     #[test]

@@ -40,6 +40,10 @@
 - When a search for a rare item finds too many, Devisio adds what else buyers want, in an order of its own for each type of item, and
   ticks it in the price window. The cheapest of thousands are much worse items: a Sapphire that sold for 2,813 Exalted Orbs showed 1.
   Where still more than 250 are found, the price counts as uncertain. What you choose yourself is searched just so.
+- This order adjusts itself. From the offers that your own price checks bring anyway, Devisio learns what each modifier adds to
+  the price of that type of item, so it follows the market, balance changes and new modifiers. It sends no request for that and
+  keeps no offers, only sums on your computer. A modifier moves only when enough offers show it clearly, what is old counts less
+  and less, and a new league starts with a quarter of the knowledge of the last one.
 - A Mageblood that has the same legacy twice gets a price. A unique that no other copy equals is compared by its name at last.
 - Where the trade site has 10,000 items or more like a rare one, Devisio calls the price a rough one, since the cheapest of so many
   tell little.

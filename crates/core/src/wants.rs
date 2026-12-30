@@ -7,7 +7,8 @@
 //! The order comes from what 798 offers of December 2026 cost with and without each modifier, and from what builds use.
 
 use crate::filters::StatFilter;
-use crate::item::{Item, Rarity, CASTER_WEAPON, MARTIAL_WEAPON};
+use crate::learned::{number, Learned};
+use crate::item::{Item, Modifier, Rarity, CASTER_WEAPON, MARTIAL_WEAPON};
 
 /// A worse tier than this one is not what a buyer looks for.
 const WORST_TIER: u32 = 5;
@@ -83,15 +84,27 @@ fn wants(category: &str) -> &'static [&'static str] {
     }
 }
 
-/// The best tier among the modifiers that a total adds up.
-fn tier_of_total(refs: &str, item: &Item) -> Option<u32> {
+/// The modifiers that a total adds up.
+fn parts_of_total<'i>(refs: &str, item: &'i Item) -> Vec<&'i Modifier> {
     let end = refs.split_once("total ").map_or(refs, |(_, end)| end).trim_start_matches("increased ");
     let adds = |own: &str| own.ends_with(end) || (end.starts_with("to ") && own == "# to all Attributes");
-    item.mods.iter().filter(|m| m.stats.iter().any(|s| adds(&s.stat.refs))).filter_map(|m| m.info.tier).min()
+    item.mods.iter().filter(|m| m.info.kind.is_explicit() && m.stats.iter().any(|s| adds(&s.stat.refs))).collect()
 }
 
-/// The places of the filters that a search for the item can take in addition, the most wanted first.
-pub fn wanted(filters: &[StatFilter], item: &Item) -> Vec<usize> {
+/// Whether a modifier of the item changes the value. Else it is only that of the base, which nearly every offer has too.
+fn is_own(refs: &str, item: &Item) -> bool {
+    let word = match refs {
+        "Critical Hit Chance: #%" => "Critical Hit Chance",
+        "Attacks per Second: #" => "increased Attack Speed",
+        "Block Chance: #%" => "increased Block chance",
+        _ => return true,
+    };
+    item.mods.iter().filter(|m| m.info.kind.is_explicit()).flat_map(|m| &m.stats).any(|s| s.stat.refs.contains(word))
+}
+
+/// The places of the filters that a search for the item can take in addition, the most wanted first. The offers that Devisio
+/// saw in the league change the order.
+pub fn wanted(filters: &[StatFilter], item: &Item, learned: Option<(&Learned, &str)>) -> Vec<usize> {
     if item.rarity != Some(Rarity::Rare) || item.veiled {
         return Vec::new();
     }
@@ -99,23 +112,35 @@ pub fn wanted(filters: &[StatFilter], item: &Item) -> Vec<usize> {
     // All of the few modifiers of a jewel matter, and each has only one tier
     let is_jewel = category == "Jewel";
     let list = wants(category);
-    let mut found: Vec<(bool, usize, usize)> = Vec::new();
+    let mut found: Vec<(bool, f64, usize)> = Vec::new();
     for (index, filter) in filters.iter().enumerate() {
         if filter.enabled || filter.hidden || filter.not || matches!(filter.tag, "rune" | "skill") {
             continue;
         }
-        let rank = match list.iter().position(|refs| *refs == filter.refs.trim_end()) {
-            Some(rank) => rank,
-            None if is_jewel && filter.tag != "implicit" && filter.tag != "property" => index,
-            None => continue,
+        let place = |at: usize, all: usize| (all - at) as f64 / all as f64;
+        let built_in = match list.iter().position(|refs| *refs == filter.refs.trim_end()) {
+            Some(at) => Some(place(at, list.len())),
+            None if is_jewel && filter.tag != "implicit" && filter.tag != "property" => Some(place(index, filters.len()) / 2.0),
+            None => None,
         };
-        let tier = if filter.tag == "pseudo" { tier_of_total(filter.refs.trim_end(), item) } else { filter.tier };
+        let parts = if filter.tag == "pseudo" { parts_of_total(filter.refs.trim_end(), item) } else { Vec::new() };
+        let ids = parts.iter().flat_map(|m| &m.stats).filter_map(|s| s.stat.ids("explicit")).flatten().chain(&filter.ids);
+        let numbers: Vec<u64> = ids.filter_map(|id| number(id)).collect();
+        let rank = match learned.filter(|_| filter.tag != "implicit" && filter.tag != "property") {
+            Some((learned, league)) => learned.rank(league, category, &numbers, built_in),
+            None => built_in,
+        };
+        let Some(rank) = rank else { continue };
+        if !is_own(&filter.refs, item) {
+            continue;
+        }
+        let tier = if filter.tag == "pseudo" { parts.iter().filter_map(|m| m.info.tier).min() } else { filter.tier };
         if tier.is_some_and(|tier| tier > WORST_TIER) {
             continue;
         }
         found.push((tier.is_some_and(|tier| tier > GOOD_TIER), rank, index));
     }
-    found.sort_unstable();
+    found.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)).then(a.2.cmp(&b.2)));
     found.into_iter().map(|(_, _, index)| index).collect()
 }
 
@@ -131,7 +156,7 @@ mod tests {
     }
 
     fn names(filters: &[StatFilter], item: &Item) -> Vec<String> {
-        wanted(filters, item).into_iter().map(|i| filters[i].refs.trim_end().to_owned()).collect()
+        wanted(filters, item, None).into_iter().map(|i| filters[i].refs.trim_end().to_owned()).collect()
     }
 
     #[test]
@@ -161,6 +186,22 @@ mod tests {
         assert!(names(&filters, &item).is_empty());
         let (filters, item) = read("Foci", "Tasalian Focus", &line(4));
         assert_eq!(names(&filters, &item), [MANA]);
+    }
+
+    #[test]
+    fn what_only_the_base_gives_is_nothing_special() {
+        let weapon = |modifiers: &str| {
+            let text = format!(
+                "Item Class: Quarterstaves\nRarity: Rare\nHate Spire\nHefty Quarterstaff\n--------\nPhysical Damage: 54-108\n\
+                Critical Hit Chance: 10.00%\nAttacks per Second: 1.30\n--------\nItem Level: 80\n--------\n{modifiers}\n"
+            );
+            let item = parse(&text, &TradeLists::default()).unwrap();
+            names(&stat_filters(&item, 10.0, true), &item)
+        };
+        let accuracy = "{ Prefix Modifier \"A\" (Tier: 1) }\n+600(551-650) to Accuracy Rating";
+        assert_eq!(weapon(accuracy), ["# to Accuracy Rating"]);
+        let speed = "{ Suffix Modifier \"of B\" (Tier: 2) }\n25(23-25)% increased Attack Speed";
+        assert!(weapon(&format!("{accuracy}\n{speed}")).contains(&"Attacks per Second: #".to_owned()));
     }
 
     #[test]

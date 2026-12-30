@@ -67,7 +67,8 @@ The pictures show test data.
 - If you want: an AI of your choice helps to estimate rare items, and any AI program with MCP can look things up in
   Devisio. Both are off until you switch them on.
 - Looks for a new version once a day and installs it when you click, see [Updates](#updates).
-- No account, no telemetry. Settings, prices and sessions stay on your computer. The pictures of ten currencies come once
+- No account, no telemetry. Settings, prices and sessions stay on your computer, and so does what Devisio learns from the offers
+  of your own searches: which modifiers buyers pay for. The pictures of ten currencies come once
   from the server of the game.
 
 This is version 0.1. See the [roadmap](docs/ROADMAP.md) for what comes next and the
