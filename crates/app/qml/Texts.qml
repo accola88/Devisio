@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import Devisio.Native
 
 /// The texts of the interface in every language, and how numbers and times are written.
 QtObject {
@@ -123,7 +124,7 @@ QtObject {
 
     /// The address of a file, whose name can hold any sign.
     function fileUrl(path: string): string {
-        return "file://" + path.split("/").map(encodeURIComponent).join("/");
+        return Desktop.fileUrl(path);
     }
 
     /// What an action in the settings file of the game does.

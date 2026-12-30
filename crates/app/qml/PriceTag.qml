@@ -38,6 +38,8 @@ ColumnLayout {
 
         Popup {
             id: table
+            // It can reach out of the frame
+            onVisibleChanged: if (tag.Window.window?.isUnfolded !== undefined) tag.Window.window.isUnfolded = visible
             popupType: Popup.Item
             x: (money.width - width) / 2
             y: money.height + 5 * tag.u

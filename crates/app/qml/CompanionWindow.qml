@@ -102,6 +102,7 @@ Window {
     title: "Devisio"
     flags: Qt.Window | Qt.FramelessWindowHint
 
+    readonly property bool overGame: chrome.overGame
     function present() { chrome.present(); }
     // The game does not get the hotkey while this window has the keyboard
     Shortcut { enabled: win.config.companion_key !== ""; sequence: win.config.companion_key.replace("PageUp", "PgUp").replace("PageDown", "PgDown"); onActivated: win.hide() }

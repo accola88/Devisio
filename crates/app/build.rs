@@ -48,7 +48,7 @@ fn main() {
     builder
         .qt_module("Quick")
         .qt_module("Widgets")
-        .qrc_resources(["images/stone.png", "images/gold.png", "images/halo.png", "images/corner.png", "fonts/Cinzel.ttf", "fonts/AlegreyaSans-Regular.ttf", "fonts/AlegreyaSans-Bold.ttf", "icons/devisio.png", "icons/tray-color.png", "icons/tray-light.png", "icons/tray-dark.png"])
+        .qrc_resources(["images/stone.png", "images/gold.png", "images/halo.png", "images/corner.png", "fonts/Cinzel.ttf", "fonts/AlegreyaSans-Regular.ttf", "fonts/AlegreyaSans-Bold.ttf", "fonts/DevisioSigns.ttf", "icons/devisio.png", "icons/tray-color.png", "icons/tray-light.png", "icons/tray-dark.png"])
         .include_dir("cpp")
         .file("src/bridge.rs")
         .cpp_file("cpp/desktop.h")

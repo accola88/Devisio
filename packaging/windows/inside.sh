@@ -17,13 +17,15 @@ version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
 name="devisio-windows-x86_64"
 folder="/out/$name"
 rm -rf "$folder" "$folder.zip"
-mkdir -p "$folder/qml/QtQuick" "$folder/platforms" "$folder/imageformats" "$folder/licenses"
+mkdir -p "$folder/qml/QtQuick" "$folder/platforms" "$folder/imageformats" "$folder/styles" "$folder/licenses"
 cp "/out/build/$target/release/devisio.exe" LICENSE "$folder"
-cp LICENSES/* "$folder/licenses"
+cp LICENSES/* crates/app/fonts/*.txt "$folder/licenses"
 # The editor of older Windows versions needs its own line ends
 sed 's/$/\r/' packaging/windows/README.txt > "$folder/README.txt"
 qt="$system/lib/qt6"
 cp "$qt/plugins/platforms/qwindows.dll" "$folder/platforms"
+# Without it the menu of the tray looks like that of Windows 95
+cp "$qt/plugins/styles/qmodernwindowsstyle.dll" "$folder/styles"
 cp "$qt/plugins/imageformats/qico.dll" "$qt/plugins/imageformats/qjpeg.dll" "$folder/imageformats"
 # Only the parts of Qt Quick that Devisio imports
 cp -r "$qt/qml/QtQml" "$folder/qml"
@@ -47,6 +49,10 @@ while :; do
   [ $added = 1 ] || break
 done
 printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > "$folder/qt.conf"
+setup="/out/Devisio-Setup-$version.exe"
+rm -f /out/Devisio-Setup-*.exe
+makensis -V2 -NOCD -DVERSION="$version" -DFOLDER="$folder" -DOUT="$setup" packaging/windows/installer.nsi
 (cd /out && zip -qr "$name.zip" "$name")
 echo "Devisio $version for Windows: target/windows/$name.zip, $(du -sh "$folder.zip" | cut -f1)"
-sha256sum "$folder.zip"
+echo "The same as one file to install: target/windows/$(basename "$setup"), $(du -sh "$setup" | cut -f1)"
+sha256sum "$folder.zip" "$setup"

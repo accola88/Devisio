@@ -1,6 +1,7 @@
 #include "desktop.h"
 #include <QApplication>
 #include <QCursor>
+#include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryFile>
@@ -21,6 +22,7 @@
 #endif
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <shellapi.h>
 #endif
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -58,7 +60,58 @@ static bool isKde() { return qgetenv("XDG_CURRENT_DESKTOP").contains("KDE"); }
 static bool isLayer() { return qgetenv("DEVISIO_OVERLAY") == "layer"; }
 
 /// Whether the mask of a window cuts off its picture too, and not only its input.
-static bool cutsPicture() { return QGuiApplication::platformName() == "xcb" || QGuiApplication::platformName() == "windows"; }
+static bool cutsPicture() { return QGuiApplication::platformName() == "xcb"; }
+
+#ifdef Q_OS_WIN
+static HWND handleOf(QWindow *window) { return reinterpret_cast<HWND>(window->winId()); }
+
+/// Gives Windows the whole picture of a window again, and not only what changed.
+static void giveAll(QWindow *window) {
+  if (!window->isExposed())
+    return;
+  QExposeEvent all(QRect(QPoint(), window->size()));
+  QCoreApplication::sendEvent(window, &all);
+}
+
+/// Qt first gives a window that grew its old picture, which Windows refuses, and then only what changed in it. The rest would
+/// stay empty until something happens there.
+static void giveAllWhenResized(QWindow *window) {
+  if (window->findChild<QTimer *>("devisio-resized", Qt::FindDirectChildrenOnly))
+    return;
+  auto *timer = new QTimer(window);
+  timer->setObjectName("devisio-resized");
+  timer->setSingleShot(true);
+  timer->setInterval(0);
+  QObject::connect(timer, &QTimer::timeout, window, [window] { giveAll(window); });
+  QObject::connect(window, &QWindow::widthChanged, timer, [timer] { timer->start(); });
+  QObject::connect(window, &QWindow::heightChanged, timer, [timer] { timer->start(); });
+}
+
+/// Changes a flag of a window that is open. Qt sets the whole style anew for that, and a transparent window then forgets its
+/// picture and stays empty until something in it changes. So it is only done when needed, and the picture is given again.
+static void setFlag(QWindow *window, Qt::WindowType flag, bool on) {
+  if (window->flags().testFlag(flag) == on)
+    return;
+  window->setFlag(flag, on);
+  giveAll(window);
+}
+
+static const wchar_t *const gameTitle = L"Path of Exile 2";
+
+static bool isGame(HWND window) {
+  wchar_t title[32] = {};
+  DWORD process = 0;
+  GetWindowThreadProcessId(window, &process);
+  // Asking an own window for its title could wait for this very thread
+  return window && process != GetCurrentProcessId() && GetWindowTextW(window, title, 32) && !wcscmp(title, gameTitle);
+}
+
+/// The game has the monitor for itself, and no other window can lie above it.
+static bool isExclusive() {
+  QUERY_USER_NOTIFICATION_STATE state;
+  return SUCCEEDED(SHQueryUserNotificationState(&state)) && state == QUNS_RUNNING_D3D_FULL_SCREEN;
+}
+#endif
 
 Desktop::~Desktop() {
 #ifdef Q_OS_LINUX
@@ -160,6 +213,12 @@ bool Desktop::canType() const {
   return qgetenv("DEVISIO_OVERLAY") != "x11" || qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY");
 }
 
+bool Desktop::fitsWindows() const { return QGuiApplication::platformName() == "windows"; }
+
+QPoint Desktop::cursor() const { return QCursor::pos(); }
+
+QString Desktop::fileUrl(const QString &path) const { return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded); }
+
 QString Desktop::activeMonitor() const {
 #ifdef Q_OS_LINUX
   // Only KWin tells. Elsewhere the layer shell picks the active monitor, and X11 knows where the cursor is
@@ -213,6 +272,38 @@ void Desktop::show(QWindow *window, const QString &monitor, const QString &side,
   window->setScreen(screen);
   window->setPosition(room.topLeft() + QPoint(left, top));
   window->show();
+#ifdef Q_OS_WIN
+  giveAllWhenResized(window);
+  // One that was opened later, such as the settings, may lie above it
+  SetWindowPos(handleOf(window), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  if (isExclusive())
+    emit covered();
+#endif
+}
+
+void Desktop::place(QWindow *window, const QString &monitor, const QRect &area) const {
+  const QScreen *screen = screenNamed(monitor);
+  if (window && screen && window->isVisible())
+    window->setGeometry(area.translated(screen->geometry().topLeft()));
+}
+
+bool Desktop::presentOverGame([[maybe_unused]] QWindow *window) const {
+#ifdef Q_OS_WIN
+  const auto overGame = Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus;
+  const bool isOver = isGame(GetForegroundWindow());
+  const auto wanted = isOver ? overGame : Qt::Window | Qt::FramelessWindowHint;
+  if (window->flags() != wanted) {
+    window->hide();
+    window->setFlags(wanted);
+  }
+  if (isOver) {
+    window->show();
+    window->raise();
+  }
+  return isOver;
+#else
+  return false;
+#endif
 }
 
 void Desktop::setInputArea(QWindow *window, const QRect &area) const {
@@ -226,6 +317,11 @@ void Desktop::setInputArea(QWindow *window, const QRect &area) const {
 void Desktop::setInputAreas(QWindow *window, const QVariantList &areas, const QVariantList &visible) const {
   if (!window)
     return;
+#ifdef Q_OS_WIN
+  // The mouse goes through transparent parts by itself
+  setFlag(window, Qt::WindowTransparentForInput, areas.isEmpty());
+  return;
+#endif
   window->setFlag(Qt::WindowTransparentForInput, cutsPicture() && areas.isEmpty());
   QRegion region;
   for (const QVariant &area : cutsPicture() ? visible : areas)
@@ -242,9 +338,9 @@ static HWND before = nullptr;
 
 void Desktop::takeKeyboard(QWindow *window) const {
 #ifdef Q_OS_WIN
-  if (const HWND front = GetForegroundWindow(); front != reinterpret_cast<HWND>(window->winId()))
+  if (const HWND front = GetForegroundWindow(); front != handleOf(window))
     before = front;
-  window->setFlag(Qt::WindowDoesNotAcceptFocus, false);
+  setFlag(window, Qt::WindowDoesNotAcceptFocus, false);
 #endif
   if (!isLayer())
     window->requestActivate();
@@ -252,10 +348,10 @@ void Desktop::takeKeyboard(QWindow *window) const {
 
 void Desktop::returnKeyboard(QWindow *window) const {
 #ifdef Q_OS_WIN
-  window->setFlag(Qt::WindowDoesNotAcceptFocus, true);
   // Not when the user went to another window meanwhile
-  if (before && GetForegroundWindow() == reinterpret_cast<HWND>(window->winId()))
-    SetForegroundWindow(before);
+  if (before && GetForegroundWindow() == handleOf(window) && !(IsWindow(before) && SetForegroundWindow(before)))
+    SetForegroundWindow(FindWindowW(nullptr, gameTitle));
+  setFlag(window, Qt::WindowDoesNotAcceptFocus, true);
   before = nullptr;
 #endif
   // KWin leaves the keyboard with a layer surface until that goes away
@@ -280,7 +376,21 @@ void Desktop::freeWhenClosed(QWindow *window) {
   });
 }
 
+#ifdef Q_OS_WIN
+extern "C" void devisio_log(int level, const char *text);
+#endif
+
 int runInterface() {
+#ifdef Q_OS_WIN
+  // The game needs the graphics card, and transparent windows that draw with it slow the game down and can lose their
+  // picture. Devisio has its own size for each monitor, so the one of Windows on top would only blur the lines
+  for (const auto &[name, value] : {std::pair("QT_QUICK_BACKEND", "software"), std::pair("QT_ENABLE_HIGHDPI_SCALING", "0")})
+    if (!qEnvironmentVariableIsSet(name))
+      qputenv(name, value);
+  qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &, const QString &text) {
+    devisio_log(type == QtDebugMsg ? 0 : type == QtInfoMsg ? 1 : 2, text.toUtf8().constData());
+  });
+#endif
   static int argc = 1;
   static char name[] = "devisio";
   static char *argv[] = {name, nullptr};
@@ -289,6 +399,11 @@ int runInterface() {
   QApplication::setApplicationName("Devisio");
   QApplication::setDesktopFileName(qEnvironmentVariable("FLATPAK_ID", "devisio"));
   QApplication::setWindowIcon(QIcon(":/qt/qml/Devisio/icons/devisio.png"));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+  // Each system has these signs in another font and size, and Windows some as coloured pictures
+  if (QFontDatabase::addApplicationFont(":/qt/qml/Devisio/fonts/DevisioSigns.ttf") >= 0)
+    QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Common, "Devisio Signs");
+#endif
   // The tray icon stays when the last window closes
   QApplication::setQuitOnLastWindowClosed(false);
   qmlRegisterSingletonType<Desktop>("Devisio.Native", 1, 0, "Desktop",
@@ -296,6 +411,11 @@ int runInterface() {
 #ifndef Q_OS_LINUX
   qmlRegisterUncreatableType<LayerWindow>("org.kde.layershell", 1, 0, "Window", "It is only attached to windows");
   qmlRegisterAnonymousType<LayerMargins>("org.kde.layershell", 1);
+#endif
+#ifdef Q_OS_WIN
+  for (const QScreen *screen : QGuiApplication::screens())
+    qInfo().noquote() << "monitor" << screen->name() << screen->geometry() << "at" << screen->refreshRate() << "Hz, scaled by" << screen->logicalDotsPerInch() / 96 * screen->devicePixelRatio();
+  qInfo().noquote() << "drawn by" << qEnvironmentVariable("QT_QUICK_BACKEND", "the graphics card");
 #endif
   QQmlApplicationEngine engine;
   engine.load(QUrl("qrc:/qt/qml/Devisio/qml/Main.qml"));

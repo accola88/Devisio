@@ -24,7 +24,7 @@ Item {
     /// The search text that was copied last.
     property string copied
     /// The user looks at a window of Devisio in front of the game.
-    readonly property bool covered: [settings.item, companion.item].some(w => w?.visible && w.active && w.screen.name === (Desktop.game.monitor ?? w.screen.name))
+    readonly property bool covered: [settings.item, companion.item].some(w => w?.visible && (w.active || w.overGame) && w.screen.name === (Desktop.game.monitor ?? w.screen.name))
     readonly property string status: !on ? "off" : connected ? "game_on" : "game_off"
     readonly property var monitors: Qt.application.screens.map(s => ({ name: s.name, text: s.name + (s.model ? "  " + s.model : "") }))
 
@@ -151,6 +151,14 @@ Item {
         layer.item.clear();
     }
 
+    /// Told once for each start of the game.
+    property bool isWarned: false
+    function warnOfFullscreen() {
+        if (!isWarned)
+            Desktop.notify("Devisio", Texts.t("n_fullscreen"));
+        isWarned = true;
+    }
+
     function openSettings() {
         settings.item.present();
     }
@@ -186,7 +194,10 @@ Item {
             break;
         case "game":
             connected = event.connected;
+            if (connected && system?.overlay === "windows" && system.display === "fullscreen")
+                warnOfFullscreen();
             if (!connected) {
+                isWarned = false;
                 layer.item.clear();
                 maps.item.hide();
                 picture = "";
@@ -648,5 +659,6 @@ Item {
     Connections {
         target: Desktop
         function onTrayChosen(name: string) { root.choose(name); }
+        function onCovered() { root.warnOfFullscreen(); }
     }
 }

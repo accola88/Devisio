@@ -141,6 +141,7 @@ Window {
         Rule { Layout.fillWidth: true }
     }
 
+    readonly property bool overGame: chrome.overGame
     function present() { chrome.present(); }
     WindowFrame { id: chrome; anchors.fill: parent; title: win.title }
 
@@ -313,6 +314,7 @@ Window {
                                 }
                             }
                         }
+                        Caption { Layout.fillWidth: true; visible: win.system?.overlay === "windows" && win.system.display === "fullscreen"; text: "⚠ " + Texts.t("n_fullscreen"); size: 14; color: Theme.warn; wrapMode: Text.Wrap }
                         Caption { Layout.fillWidth: true; Layout.topMargin: 6 * win.u; text: Texts.t("disclaimer"); size: 13; color: Theme.dim; wrapMode: Text.Wrap }
                     }
                     Page {

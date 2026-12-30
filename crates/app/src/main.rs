@@ -33,6 +33,18 @@ fn log_file() -> Option<std::fs::File> {
     std::fs::File::create(devisio_platform::runtime_folder()?.join("devisio.log")).ok()
 }
 
+/// Takes the messages of Qt into the log file, since nothing else shows them on Windows.
+///
+/// # Safety
+/// `text` is a text that ends with a zero, and lives until this returns.
+#[cfg(windows)]
+#[no_mangle]
+unsafe extern "C" fn devisio_log(level: i32, text: *const std::ffi::c_char) {
+    // SAFETY: the caller keeps the promise above
+    let text = unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy();
+    log::log!(target: "qt", [log::Level::Debug, log::Level::Info, log::Level::Warn][level.clamp(0, 2) as usize], "{text}");
+}
+
 fn main() {
     let command = std::env::args().nth(1);
     // Before anything else, since an update asks a new version this way whether it can start

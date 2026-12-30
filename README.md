@@ -209,4 +209,4 @@ The names of Expedition rewards are matched with rules and test pictures partly 
 The names of goods and the list of modifiers are made with [RePoE](https://github.com/repoe-fork/repoe)
 ([MIT](LICENSES/MIT-RePoE.txt)). The facts of the guides come from [maxroll.gg](https://maxroll.gg/poe2), [poe2db.tw](https://poe2db.tw),
 [poe-vault.com](https://www.poe-vault.com/poe2), [gamertagmythras.com](https://gamertagmythras.com) and other public guides, the sentences are our own. The game data itself belongs to Grinding Gear Games.
-The fonts Cinzel and Alegreya Sans are under the SIL Open Font License, see `crates/app/fonts`.
+The fonts Cinzel and Alegreya Sans are under the SIL Open Font License, and the signs are from DejaVu Sans, see `crates/app/fonts`.

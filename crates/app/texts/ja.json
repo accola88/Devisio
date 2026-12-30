@@ -10,6 +10,7 @@
   "f_start": "起動方法",
   "no_gamescope": "gamescopeなし",
   "fullscreen": "フルスクリーン",
+  "n_fullscreen": "Path of Exile 2 が排他的フルスクリーンになっています。Devisio を前面に表示できず、ゲームが最小化されることがあります。ゲームの画面設定で「ウィンドウフルスクリーン」を選んでください。",
   "borderless": "ボーダーレス",
   "windowed": "ウィンドウ",
   "f_desktop": "デスクトップ",

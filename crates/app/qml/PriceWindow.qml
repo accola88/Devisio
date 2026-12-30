@@ -7,7 +7,7 @@ import Devisio.Native
 import org.kde.layershell 1.0 as LS
 
 /// The price check, over the game or on another monitor. The window covers the whole monitor and shows and takes the mouse
-/// only where the frame is, so that a move never has to wait for the desktop.
+/// only where the frame is, so that a move never has to wait for the desktop. On Windows it is as large as the frame.
 Window {
     id: win
 
@@ -106,8 +106,14 @@ Window {
     }
     onVisibleChanged: if (!visible) typing = false
 
-    width: monitorInfo?.width ?? Screen.width
-    height: room
+    readonly property real wide: monitorInfo?.width ?? Screen.width
+    /// The part of the monitor that the window covers. The open list lies below its field, and there must be room for it.
+    readonly property rect bounds: Desktop.fitsWindows ? Qt.rect(left, top, frame.width + outside, Math.min(room - top, frame.height + (isUnfolded ? 250 * u : 0))) : Qt.rect(0, 0, wide, room)
+    onBoundsChanged: Qt.callLater(fit)
+    function fit() { if (visible && Desktop.fitsWindows) Desktop.place(win, monitor, bounds); }
+
+    width: bounds.width
+    height: bounds.height
     color: "transparent"
     opacity: config.opacity
     title: "Devisio"
@@ -132,7 +138,7 @@ Window {
     readonly property bool hasLimits: item !== null && !item.is_goods
     /// The user can fold them away.
     readonly property bool showsLimits: hasLimits && config.limit_fields
-    readonly property real outside: showsLimits ? 128 * u : hasLimits ? 20 * u : 0
+    readonly property real outside: showsLimits ? 133 * u : hasLimits ? 20 * u : 0
     // Unfolded they must not reach over the edge of the monitor
     onOutsideChanged: if (visible) put(left, top)
     /// From the right end of a line of the item to its fields.
@@ -140,7 +146,7 @@ Window {
 
     /// Puts the frame there, but keeps it on the monitor and its title within reach.
     function put(x: real, y: real) {
-        left = Math.round(Math.max(0, Math.min(width - frame.width - outside, x)));
+        left = Math.round(Math.max(0, Math.min(wide - frame.width - outside, x)));
         top = Math.round(Math.max(0, Math.min(room * 0.85, y)));
     }
 
@@ -164,12 +170,12 @@ Window {
         } else {
             monitor = fixedMonitor();
             side = config.side;
-            x = side === "left" ? 16 * u : side === "right" ? width - frame.width - outside - 16 * u : (width - frame.width - outside) / 2;
+            x = side === "left" ? 16 * u : side === "right" ? wide - frame.width - outside - 16 * u : (wide - frame.width - outside) / 2;
             y = room * 0.03;
         }
         const moved = config.moved[place] ?? [0, 0];
         put(x + moved[0] * room, y + moved[1] * room);
-        Desktop.show(win, monitor, "left", 0, 0);
+        Desktop.show(win, monitor, "left", bounds.x, bounds.y);
     }
 
     /// The search found nothing out.
@@ -312,14 +318,14 @@ Window {
     readonly property rect frameArea: Qt.rect(left, top, frame.width + outside, frame.height)
     /// Below the last field the game gets the mouse.
     readonly property rect fieldArea: Qt.rect(left + frame.width, top, outside, !showsLimits ? handle.y + handle.height : Math.max(0, Math.min(frame.height, sheet.y + sheet.height + 16 * u - list.contentY)))
-    readonly property var inputAreas: isUnfolded ? [Qt.rect(0, 0, width, height)] : [Qt.rect(left, top, frame.width, frame.height)].concat(hasLimits ? [fieldArea] : [])
+    readonly property var inputAreas: isUnfolded ? [Qt.rect(0, 0, wide, room)] : [Qt.rect(left, top, frame.width, frame.height)].concat(hasLimits ? [fieldArea] : [])
     onInputAreasChanged: Desktop.setInputAreas(win, inputAreas, inputAreas)
     Component.onCompleted: Desktop.setInputAreas(win, inputAreas, inputAreas)
 
     Frame {
         id: frame
-        x: win.left
-        y: win.top
+        x: win.left - win.bounds.x
+        y: win.top - win.bounds.y
         width: Math.round(470 * win.u)
         height: Math.min(Math.ceil(content.implicitHeight + 32 * win.u), Math.round(win.room * 0.97 - win.top))
         // Folds the fields beside it
@@ -362,15 +368,22 @@ Window {
         // Every place without a button or a field moves it
         DragHandler {
             property point from
+            /// Where the mouse took it. The window moves along on Windows, so places in it say nothing there.
+            property point taken
             target: null
             grabPermissions: PointerHandler.CanTakeOverFromHandlersOfSameType | PointerHandler.ApprovesTakeOverByAnything
             onActiveChanged: {
                 if (active)
-                    from = Qt.point(win.left, win.top);
+                    [from, taken] = [Qt.point(win.left, win.top), Desktop.cursor()];
                 else
                     win.remember(win.left - from.x, win.top - from.y);
             }
-            onActiveTranslationChanged: if (active) win.put(from.x + activeTranslation.x, from.y + activeTranslation.y)
+            onActiveTranslationChanged: {
+                if (!active)
+                    return;
+                const at = Desktop.cursor(), way = Desktop.fitsWindows ? Qt.point(at.x - taken.x, at.y - taken.y) : activeTranslation;
+                win.put(from.x + way.x, from.y + way.y);
+            }
         }
     }
 

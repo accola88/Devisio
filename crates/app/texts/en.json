@@ -10,6 +10,7 @@
   "f_start": "Launch",
   "no_gamescope": "without gamescope",
   "fullscreen": "Fullscreen",
+  "n_fullscreen": "Path of Exile 2 is set to exclusive fullscreen. Devisio cannot lie above it, and the game may be minimised. Choose “Windowed Fullscreen” in the display settings of the game.",
   "borderless": "Borderless",
   "windowed": "Windowed",
   "f_desktop": "Desktop",

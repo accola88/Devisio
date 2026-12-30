@@ -1,9 +1,9 @@
 Devisio for Windows, a first version to test
 ============================================
 
-1. Unpack the whole folder, for example to your documents. Devisio needs the files beside devisio.exe.
-2. Start devisio.exe. Windows may warn that it does not know the publisher, since the program is not signed yet:
-   "More info", then "Run anyway".
+1. Unpack the whole folder, for example to your documents. Devisio needs the files beside the program.
+2. Start "devisio", the file with the picture of Devisio. Windows hides that its name ends with .exe. It may warn that it
+   does not know the publisher, since the program is not signed yet: "More info", then "Run anyway".
 3. Set the game to "Windowed Fullscreen". Above exclusive fullscreen no other window can lie.
 4. If the game runs as administrator, Devisio has to run as administrator too. Better start both without.
 

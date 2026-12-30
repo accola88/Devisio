@@ -93,6 +93,13 @@ fn read(path: &Path) -> Result<Guide, String> {
     Guide::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
+/// The path in what the user pasted. From a file manager it can come as an address, and from the one of Windows in quotes.
+fn file_of(text: &str) -> &str {
+    let path = text.trim().trim_matches('"').trim_start_matches("file://");
+    // `file:///C:/…`
+    path.strip_prefix('/').filter(|rest| cfg!(windows) && rest.as_bytes().get(1) == Some(&b':')).unwrap_or(path)
+}
+
 impl Engine {
     fn guide(&self) -> &Guide {
         self.guides.own.as_ref().or_else(|| built_in(&self.config.guide.name)).unwrap_or(campaign())
@@ -180,8 +187,7 @@ impl Engine {
 
     /// Copies the file to the others, so that it stays when the user moves the original.
     pub(super) fn import_guide(&mut self, path: &str) {
-        // From a file manager it can come as an address
-        let path = Path::new(path.trim().trim_start_matches("file://"));
+        let path = Path::new(file_of(path));
         let work = || -> Result<String, String> {
             let guide = read(path)?;
             let name = path.file_stem().and_then(|n| n.to_str()).filter(|n| !n.is_empty()).ok_or("?")?;
@@ -223,5 +229,17 @@ impl Engine {
             _ => (self.emit)(Event::Notice { notice: "guide_written", detail: path.display().to_string() }),
         }
         self.show_guide();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_of;
+
+    #[test]
+    fn takes_a_path_as_file_managers_give_it() {
+        assert_eq!(file_of(" file:///home/a/b.json\n"), "/home/a/b.json");
+        assert_eq!(file_of(r#""C:\Users\a\b.json""#), r"C:\Users\a\b.json");
+        assert_eq!(file_of("file:///C:/a/b.json"), if cfg!(windows) { "C:/a/b.json" } else { "/C:/a/b.json" });
     }
 }

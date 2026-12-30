@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import Devisio.Native
 
 /// The edge and the slim title bar of a window that the desktop does not decorate. It moves by the bar and changes its size at
 /// each side.
@@ -46,8 +47,31 @@ Frame {
         }
     }
 
+    /// The window lies above the game, which keeps the keyboard until the user writes here.
+    property bool overGame: false
+    Item { id: nothing }
+    Connections {
+        target: chrome.host
+        enabled: chrome.overGame
+        function onActiveFocusItemChanged() {
+            const item = chrome.host.activeFocusItem;
+            if (item instanceof TextInput || item instanceof TextEdit || item instanceof HotkeyInput)
+                Desktop.takeKeyboard(chrome.host);
+        }
+        function onActiveChanged() {
+            if (chrome.host.active)
+                return;
+            // The next click into the same field has to take it again
+            nothing.forceActiveFocus();
+            Desktop.returnKeyboard(chrome.host);
+        }
+    }
+
     /// Shows the window before all others, also when it was hidden or minimized.
     function present() {
+        overGame = Desktop.presentOverGame(host);
+        if (overGame)
+            return;
         if (wasLarge)
             host.showMaximized();
         else
@@ -157,7 +181,7 @@ Frame {
         Row {
             anchors { right: parent.right; rightMargin: 6 * chrome.u; verticalCenter: parent.verticalCenter }
             spacing: 2 * chrome.u
-            Sign { kind: "small"; label: Texts.t("minimize"); onChosen: chrome.host.showMinimized() }
+            Sign { kind: "small"; label: Texts.t("minimize"); onChosen: if (chrome.overGame) chrome.host.hide(); else chrome.host.showMinimized() }
             Sign { kind: "large"; label: Texts.t(chrome.isLarge ? "restore" : "maximize"); onChosen: chrome.resize() }
             Sign { kind: "close"; label: Texts.t("close"); onChosen: chrome.host.close() }
         }

@@ -14,11 +14,21 @@ class Desktop : public QObject {
   Q_PROPERTY(QVariantMap game MEMBER game NOTIFY gameChanged)
   /// Whether the price window gets the keyboard. An X11 overlay on a Wayland desktop does not: the keys go to the game.
   Q_PROPERTY(bool canType READ canType CONSTANT)
+  /// Whether the windows over the game are only as large as what they show. On Windows a transparent one that covers the
+  /// monitor slows the game down.
+  Q_PROPERTY(bool fitsWindows READ fitsWindows CONSTANT)
 public:
   Desktop();
   ~Desktop() override;
 
   bool canType() const;
+  bool fitsWindows() const;
+
+  /// Where the mouse is on the desktop, for a window that moves with it. Not on Wayland, which does not tell.
+  Q_INVOKABLE QPoint cursor() const;
+
+  /// The address of a file, for pictures and for the file manager.
+  Q_INVOKABLE QString fileUrl(const QString &path) const;
 
   /// The connector of the monitor in use, such as `DP-2`. Empty where the desktop does not tell.
   Q_INVOKABLE QString activeMonitor() const;
@@ -26,6 +36,13 @@ public:
   /// Shows the overlay on the monitor, in the way that fits the desktop. With an empty or unknown name it goes to the
   /// active one. `side` is `left`, `center` or `right`, and the window lies `inset` away from it.
   Q_INVOKABLE void show(QWindow *window, const QString &monitor, const QString &side, int inset, int top);
+
+  /// Moves an open window to this place on the monitor and gives it this size, in one step.
+  Q_INVOKABLE void place(QWindow *window, const QString &monitor, const QRect &area) const;
+
+  /// Opens a normal window above the game without taking the keyboard from it, since a game in fullscreen would go away
+  /// then. False when the game is not in front or the desktop does not need this, and the window has to be opened as usual.
+  Q_INVOKABLE bool presentOverGame(QWindow *window) const;
 
   /// Only this part of the window takes the mouse. Everywhere else it goes to what lies below. An empty one means all.
   Q_INVOKABLE void setInputArea(QWindow *window, const QRect &area) const;
@@ -56,6 +73,8 @@ public slots:
 
 signals:
   void gameChanged();
+  /// The game runs in exclusive fullscreen, so what was just opened cannot be seen.
+  void covered();
   /// The user chose this entry of the tray menu. A click on the icon counts as `settings`, a middle click as `power`.
   void trayChosen(const QString &name);
 

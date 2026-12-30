@@ -6,7 +6,7 @@ import Devisio.Native
 import org.kde.layershell 1.0 as LS
 
 /// What stays open over the game while the user plays: notes, stopwatch, session, wealth and texts. The window covers the
-/// whole monitor and takes the mouse only on the widgets, and nowhere on those that are locked.
+/// whole monitor, except on Windows, and takes the mouse only on the widgets, and nowhere on those that are locked.
 Window {
     id: win
 
@@ -68,8 +68,19 @@ Window {
     function isShown(name: string): bool { return placed[name].shown && (arranging || !placed[name].hidden); }
     readonly property bool wanted: on && (arranging || connected && !covered && shown.length > 0)
 
-    width: monitorInfo?.width ?? Screen.width
-    height: room
+    /// The part of the monitor that the window covers: all of it, or on Windows what the widgets need while they rest.
+    readonly property rect whole: Qt.rect(0, 0, monitorInfo?.width ?? Screen.width, room)
+    readonly property rect bounds: {
+        if (!Desktop.fitsWindows || arranging || typing || frames.length === 0 || frames.some(f => f.isHeld))
+            return whole;
+        const sides = frames.map(f => f.area), left = Math.min(...sides.map(r => r.x)), top = Math.min(...sides.map(r => r.y));
+        return Qt.rect(left, top, Math.max(...sides.map(r => r.x + r.width)) - left, Math.max(...sides.map(r => r.y + r.height)) - top);
+    }
+    onBoundsChanged: Qt.callLater(fit)
+    function fit() { if (visible && Desktop.fitsWindows) Desktop.place(win, monitor, bounds); }
+
+    width: bounds.width
+    height: bounds.height
     color: "transparent"
     title: "Devisio"
     flags: Qt.FramelessWindowHint
@@ -86,7 +97,7 @@ Window {
     function present() {
         monitor = Desktop.game.monitor ?? Desktop.activeMonitor();
         area = gameArea(monitor, 0);
-        Desktop.show(win, monitor, "left", 0, 0);
+        Desktop.show(win, monitor, "left", bounds.x, bounds.y);
     }
     function end() {
         typing = false;
@@ -107,11 +118,11 @@ Window {
         for (let i = 0; i < widgets.count; ++i) {
             const item = widgets.itemAt(i)?.item;
             if (item)
-                all.push({ area: item.place, isOpen: item.movable });
+                all.push({ area: item.place, isOpen: item.movable, isHeld: item.isHeld });
         }
         return all;
     }
-    readonly property var everything: [Qt.rect(0, 0, width, height)]
+    readonly property var everything: [whole]
     // A click beside the notes ends the writing, so that one never reaches the game with the keyboard still here
     readonly property var inputAreas: arranging || typing ? everything : frames.filter(f => f.isOpen).map(f => f.area)
     onInputAreasChanged: Qt.callLater(setInput)
@@ -119,26 +130,35 @@ Window {
     function setInput() { Desktop.setInputAreas(win, inputAreas, arranging || typing ? everything : frames.map(f => f.area)); }
 
     Item { id: nothing; focus: true }
-    Rectangle { anchors.fill: parent; visible: win.arranging; color: "#66000000" }
-    TapHandler {
-        enabled: win.arranging || win.typing
-        // It also hears of clicks on what lies above
-        onTapped: point => {
-            const isIn = r => point.position.x >= r.x && point.position.x < r.x + r.width && point.position.y >= r.y && point.position.y < r.y + r.height;
-            if (win.frames.some(f => isIn(f.area)) || win.arranging && isIn(panel))
-                return;
-            win.typing = win.arranging = false;
+    /// The whole monitor, of which the window may show a part.
+    Item {
+        id: stage
+        x: -win.bounds.x
+        y: -win.bounds.y
+        width: win.whole.width
+        height: win.whole.height
+        // On Windows the mouse goes through what is fully transparent
+        Rectangle { anchors.fill: parent; visible: win.arranging || win.typing && Desktop.fitsWindows; color: win.arranging ? "#66000000" : "#01000000" }
+        TapHandler {
+            enabled: win.arranging || win.typing
+            // It also hears of clicks on what lies above
+            onTapped: point => {
+                const isIn = r => point.position.x >= r.x && point.position.x < r.x + r.width && point.position.y >= r.y && point.position.y < r.y + r.height;
+                if (win.frames.some(f => isIn(f.area)) || win.arranging && isIn(panel))
+                    return;
+                win.typing = win.arranging = false;
+            }
         }
-    }
 
-    Repeater {
-        id: widgets
-        model: win.offered
-        Loader {
-            required property string modelData
-            active: win.wanted && win.journal !== null && win.market !== null && win.isShown(modelData)
-            onLoaded: item.name = modelData
-            sourceComponent: modelData.startsWith("notes") ? notes : ({ stopwatch: watch, session: session, overview: overview, wealth: wealth, texts: texts, search: search, pictures: gallery })[modelData]
+        Repeater {
+            id: widgets
+            model: win.offered
+            Loader {
+                required property string modelData
+                active: win.wanted && win.journal !== null && win.market !== null && win.isShown(modelData)
+                onLoaded: item.name = modelData
+                sourceComponent: modelData.startsWith("notes") ? notes : ({ stopwatch: watch, session: session, overview: overview, wealth: wealth, texts: texts, search: search, pictures: gallery })[modelData]
+            }
         }
     }
 
@@ -359,6 +379,7 @@ Window {
 
     Rectangle {
         id: panel
+        parent: stage
         visible: win.arranging
         x: Math.round(win.area.x + (win.area.width - width) / 2)
         // Most widgets lie at an edge

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import Devisio.Native
 
 /// The frame of a widget: it moves by its title, changes its size at the corners, and snaps to the edges of the game.
 Rectangle {
@@ -69,18 +70,26 @@ Rectangle {
 
     component Grip: DragHandler {
         property rect from
+        /// Where the mouse took it, for windows that change their place meanwhile.
+        property point taken
         signal moved(rect from, real x, real y)
         target: null
         dragThreshold: 2
         onActiveChanged: {
             if (active) {
+                taken = Desktop.cursor();
                 widget.held = from = widget.stored;
                 widget.isHeld = true;
             } else if (widget.isHeld) {
                 widget.drop();
             }
         }
-        onActiveTranslationChanged: if (active) moved(from, activeTranslation.x, activeTranslation.y)
+        onActiveTranslationChanged: {
+            if (!active)
+                return;
+            const at = Desktop.cursor(), way = Desktop.fitsWindows ? Qt.point(at.x - taken.x, at.y - taken.y) : activeTranslation;
+            moved(from, way.x, way.y);
+        }
     }
 
     Item {

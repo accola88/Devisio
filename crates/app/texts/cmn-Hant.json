@@ -10,6 +10,7 @@
   "f_start": "啟動方式",
   "no_gamescope": "未使用 gamescope",
   "fullscreen": "全螢幕",
+  "n_fullscreen": "Path of Exile 2 目前為獨佔全螢幕。Devisio 無法顯示在上層，遊戲也可能被最小化。請在遊戲的顯示設定中選擇「視窗全螢幕」。",
   "borderless": "無邊框",
   "windowed": "視窗化",
   "f_desktop": "桌面",
