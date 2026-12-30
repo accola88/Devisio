@@ -39,12 +39,13 @@ impl Fit {
 /// Of more items than this the cheapest are much worse than the one of the user. Of 12 sold items with that many, a narrower
 /// search came closer to the price each time.
 const BROAD: usize = 250;
-/// A narrower search goes on until it finds no more than this.
+/// A narrower search goes on until it finds no more than this. To start from here instead of `BROAD` made prices of sold items
+/// worse, much too high.
 const ALIKE: usize = 100;
 /// So many that one more modifier will not be enough.
 const FAR_TOO_MANY: usize = 1000;
-/// Fewer items than this make no price.
-const FEWEST: usize = 5;
+/// Fewer items than this make no price. A few that are really alike still come closer than the cheapest of thousands.
+const FEWEST: usize = 3;
 /// Each step costs a request.
 const STEPS: usize = 4;
 

@@ -806,7 +806,7 @@ fn is_valuable(refs: &str) -> bool {
         "#% increased Fire Damage", "#% increased Cold Damage", "#% increased Lightning Damage",
         "#% increased Chaos Damage", "#% increased Elemental Damage with Attacks", "#% increased Attack Speed",
         "#% increased Cast Speed", "# to Spirit", "#% of Armour also applies to Elemental Damage",
-        "#% increased Rarity of Items found", "#% increased Cooldown Recovery Rate",
+        "#% increased Rarity of Items found", "#% increased Cooldown Recovery Rate", "#% to Maximum Quality",
     ];
     EXACT.contains(&refs)
         || (refs.starts_with("# to Level of all ") && refs.ends_with(" Skills"))
@@ -962,6 +962,32 @@ fn enable_best_totals(filters: &mut [StatFilter], item: &Item) {
     }
 }
 
+/// From this tier on a modifier is weak.
+const WEAK_TIER: u32 = 5;
+/// Up to this one it is good, and so many good ones make the price of an item.
+const GOOD_TIER: u32 = 3;
+const ENOUGH_GOOD: usize = 2;
+
+/// Turns off modifiers with bad tiers when the item has enough good ones, since those are what a buyer wants. Items that have
+/// the weak ones too are few and dear: of five such items that were sold, four seemed worth too much, typically twice.
+fn leave_out_weak(filters: &mut [StatFilter], item: &Item) {
+    let best = |f: &StatFilter| match f.tag {
+        "pseudo" => {
+            let parts = crate::wants::parts_of_total(f.refs.trim_end(), item);
+            // Three weak ones still make a high total
+            parts.iter().filter_map(|m| m.info.tier).min().filter(|tier| *tier <= GOOD_TIER || parts.len() < 3)
+        }
+        _ if is_explicit(f) => f.tier,
+        _ => None,
+    };
+    let tiers: Vec<Option<u32>> = filters.iter().map(|f| best(f).filter(|_| f.enabled && !f.not)).collect();
+    if tiers.iter().flatten().filter(|tier| **tier <= GOOD_TIER).count() >= ENOUGH_GOOD {
+        // Even a little Spirit is enough for one more skill
+        let is_weak = |f: &StatFilter, tier: Option<u32>| tier.is_some_and(|tier| tier >= WEAK_TIER) && f.refs != "# to Spirit";
+        filters.iter_mut().zip(tiers).filter(|(f, tier)| is_weak(f, *tier)).for_each(|(f, _)| f.enabled = false);
+    }
+}
+
 fn enable_valuable(filters: &mut [StatFilter], item: &Item) {
     if item.veiled {
         return;
@@ -989,6 +1015,7 @@ fn enable_valuable(filters: &mut [StatFilter], item: &Item) {
     }
     if is_rare {
         leave_out_mismatched(filters, item);
+        leave_out_weak(filters, item);
         // A buyer pays for all of it, no matter whether the base or a modifier gives it
         if filters.iter().any(|f| f.enabled && is_explicit(f) && f.refs == RARITY_FOUND) {
             filters.iter_mut().filter(|f| f.tag == "implicit" && f.refs == RARITY_FOUND).for_each(|f| f.enabled = true);
@@ -1320,6 +1347,28 @@ mod tests {
         assert!(names(ring, &[(added, 1), ("+33 to Dexterity", 1)]).contains(&dexterity));
         assert!(!names(ring, &[(added, 1), ("+20 to Dexterity", 3)]).contains(&dexterity));
         assert!(!names(ring, &[(added, 1), ("+33 to Dexterity", 1), ("+10 to all Attributes", 5)]).contains(&dexterity));
+    }
+
+    #[test]
+    fn leaves_out_weak_modifiers_beside_good_ones() {
+        let amulet = |spirit: u32, levels: u32| {
+            let item = read("Item Class: Amulets\nRarity: Rare\nA B\nCrimson Amulet", &format!(
+                "{{ Prefix Modifier \"A\" (Tier: {spirit}) }}\n+47(47-50) to Spirit\n\
+                {{ Suffix Modifier \"of B\" (Tier: {levels}) }}\n+2 to Level of all Melee Skills\n\
+                {{ Suffix Modifier \"of C\" (Tier: 7) }}\n+14(11-15)% to Fire Resistance"
+            ));
+            stat_filters(&item, 10.0, true).iter().filter(|f| f.enabled).map(|f| f.refs.trim_end().to_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(amulet(1, 2), ["# to Spirit", "# to Level of all Melee Skills"]);
+        assert_eq!(amulet(1, 4).len(), 3, "one good modifier alone does not make the price");
+    }
+
+    #[test]
+    fn always_searches_maximum_quality() {
+        let ring = read("Item Class: Rings\nRarity: Rare\nA B\nGold Ring", "\
+            { Prefix Modifier \"A\" (Tier: 2) }\n+101(100-119) to maximum Life\n\
+            { Suffix Modifier \"of B\" (Tier: 1) }\n+20% to Maximum Quality");
+        assert!(stat_filters(&ring, 10.0, true).iter().any(|f| f.enabled && f.refs == "#% to Maximum Quality"));
     }
 
     #[test]

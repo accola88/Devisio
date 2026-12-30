@@ -27,8 +27,9 @@ const AUGMENTS: &str = "#% increased effect of Socketed Augment Items";
 const MORE_SPELL_DAMAGE: &str = "#% more Spell Damage";
 
 const BOOTS: &[&str] = &["Immune to Chill", AUGMENTS, "Cannot be Frozen", DEFLECTION, MANA, INTELLIGENCE, DEXTERITY, STRENGTH, RECHARGE];
+/// Attributes make no gloves dearer.
 const GLOVES: &[&str] = &[
-    AUGMENTS, MANA, "Leech #% of Physical Attack Damage as Life", DEXTERITY, STRENGTH, INTELLIGENCE, DEFLECTION, "# to Accuracy Rating",
+    AUGMENTS, MANA, "Leech #% of Physical Attack Damage as Life", DEFLECTION, "# to Accuracy Rating",
     "Leech #% of Physical Attack Damage as Mana", "Gain # Life per Enemy Hit with Attacks",
 ];
 const HELMET: &[&str] = &[
@@ -85,9 +86,10 @@ fn wants(category: &str) -> &'static [&'static str] {
 }
 
 /// The modifiers that a total adds up.
-fn parts_of_total<'i>(refs: &str, item: &'i Item) -> Vec<&'i Modifier> {
+pub(crate) fn parts_of_total<'i>(refs: &str, item: &'i Item) -> Vec<&'i Modifier> {
     let end = refs.split_once("total ").map_or(refs, |(_, end)| end).trim_start_matches("increased ");
-    let adds = |own: &str| own.ends_with(end) || (end.starts_with("to ") && own == "# to all Attributes");
+    let is_elemental = |own: &str| own.contains("Resistance") && ["Fire", "Cold", "Lightning", "all Elemental"].iter().any(|e| own.contains(e));
+    let adds = |own: &str| own.ends_with(end) || (end == "Elemental Resistance" && is_elemental(own)) || (end.starts_with("to ") && own == "# to all Attributes");
     item.mods.iter().filter(|m| m.info.kind.is_explicit() && m.stats.iter().any(|s| adds(&s.stat.refs))).collect()
 }
 

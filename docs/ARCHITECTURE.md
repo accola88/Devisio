@@ -40,7 +40,7 @@ For a rare item without at least three comparable sellers Devisio searches again
 weakest modifier. The window then says that these are prices of slightly worse items.
 
 A search for a rare item that finds more than 250 gets narrower: `wants.rs` has an order of modifiers for each type of item, and
-`pricing::find` adds the next ones until 100 or fewer are left. `learned.rs` changes this order with the offers of the user's own
+`pricing::find` adds the next ones until 100 or fewer are left. `filters.rs` leaves weak modifiers out beside two good ones. `learned.rs` changes this order with the offers of the user's own
 searches. It compares only offers of one search, moves a modifier only when its worth is clear, and keeps sums in `learned.json`.
 
 Exchange prices count as current for three hours after the start of their hour. Without current ones, for example right
