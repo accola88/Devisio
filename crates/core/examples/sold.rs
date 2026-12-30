@@ -243,7 +243,7 @@ fn price(file: &str, minutes: u64, count: usize, others: &[String]) {
             "quick": show(&found.quick), "fair": show(&found.fair), "high": show(&found.high), "reliability": found.reliability,
             "similar": found.similar, "total": found.total, "sellers": found.sellers, "left_out": found.left_out, "chosen": chosen,
             "before": before.map(|b| json!({ "total": b.total, "quick": show(&b.quick), "fair": show(&b.fair), "high": show(&b.high), "reliability": b.reliability, "similar": b.similar })),
-            "asks": found.listings.iter().map(|l| (l.price.map(|p| p.exalted), l.age as u64, &l.seller)).collect::<Vec<_>>(), "text": text,
+            "asks": found.listings.iter().map(|l| (l.price.map(|p| p.exalted), l.age as u64, &l.seller, &l.mods)).collect::<Vec<_>>(), "text": text,
         }));
     }
 }
