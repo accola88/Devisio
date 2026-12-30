@@ -42,7 +42,8 @@
   Where still more than 250 are found, the price counts as uncertain. What you choose yourself is searched just so.
 - A bad tier is no longer searched beside two good modifiers, since buyers do not pay for it. A Crimson Amulet that sold for 1,389
   Exalted Orbs showed 15,886, now 5,542.
-- Maximum Quality on rings and amulets is always searched. A Gold Ring that sold for 36,944 Exalted Orbs showed 401.
+- Maximum Quality on rings and amulets is ticked from the start, and one click takes it out of the search. A Gold Ring that sold
+  for 36,944 Exalted Orbs showed 401.
 - This order adjusts itself. From the offers that your own price checks bring anyway, Devisio learns what each modifier adds to
   the price of that type of item, so it follows the market, balance changes and new modifiers. It sends no request for that and
   keeps no offers, only sums on your computer. A modifier moves only when enough offers show it clearly, what is old counts less
