@@ -49,6 +49,9 @@ const FEWEST: usize = 3;
 /// Between a quick and a high price of rare items. Of 97 that were sold, 8 % were off by more than 5 times up to here and with few
 /// enough items found, and 38 % of the others.
 const CLOSE: f64 = 2.0;
+/// About two of three were sold between the price divided by this and the price times this, first for a price that counts as
+/// certain enough, then for an uncertain one.
+const SOLD_WITHIN: [f64; 2] = [2.0, 3.0];
 /// Each step costs a request.
 const STEPS: usize = 4;
 
@@ -103,6 +106,10 @@ pub struct Results {
     /// The fair price of the whole stack.
     pub stack: Option<Price>,
     pub reliability: &'static str,
+    /// About two of three rare items like it were sold for a price between these.
+    pub sold_for: Option<[Price; 2]>,
+    /// So many were found that the item is often worth much more.
+    pub is_least: bool,
     pub sellers: usize,
     pub left_out: usize,
     /// Listings whose currency has no known rate now. With many of them there is no price.
@@ -276,6 +283,13 @@ fn misses_worth(item: &Item, filters: &[StatFilter]) -> bool {
     !item.unknown.is_empty() || filters::misses_special(filters, item)
 }
 
+/// The prices that most items like a rare one were sold for, in Exalted Orbs. Where too many are found, no range holds them.
+fn sold_for(item: &Item, found: &Listings, worth: &Estimate) -> Option<[f64; 2]> {
+    let is_known = item.rarity == Some(Rarity::Rare) && !found.is_exchange && found.total <= BROAD;
+    let within = SOLD_WITHIN[usize::from(worth.reliability == Reliability::Low)];
+    is_known.then_some([worth.fair / within, worth.fair * within])
+}
+
 /// Whether the offers say too little about a rare item. Copies of a unique are more alike.
 fn is_rough(item: &Item, found: &Listings, worth: &Estimate) -> bool {
     if found.is_exchange || item.rarity == Some(Rarity::Unique) {
@@ -402,6 +416,8 @@ pub fn find(
         high: worth.as_ref().map(|w| price(w.high)),
         stack: worth.as_ref().zip(stack).map(|(w, count)| price(w.fair * f64::from(count))),
         reliability: worth.as_ref().map_or("none", |w| reliability_name(w.reliability)),
+        sold_for: worth.as_ref().filter(|_| search.max_price.is_none()).and_then(|w| sold_for(item, &found, w)).map(|range| range.map(price)),
+        is_least: worth.is_some() && search.max_price.is_none() && item.rarity == Some(Rarity::Rare) && !found.is_exchange && found.total > BROAD,
         trend: None,
         limit: search.max_price.map(price),
         key: key(item, &body).filter(|_| search.max_price.is_none()),
@@ -562,6 +578,20 @@ mod tests {
         assert!(!rough(&item, 20_000, 290.0));
         item.rarity = Some(Rarity::Normal);
         assert!(!rough(&item, 9_999, 290.0) && rough(&item, 10_000, 200.0));
+    }
+
+    #[test]
+    fn a_rare_item_has_the_range_that_most_were_sold_for() {
+        let (mut item, _) = jewel();
+        let range = |item: &Item, total: usize, reliability: Reliability| {
+            let worth = Estimate { quick: 100.0, fair: 120.0, high: 150.0, reliability, sellers: 12, left_out: 0 };
+            sold_for(item, &Listings { total, ..listings(&[]) }, &worth)
+        };
+        assert_eq!(range(&item, 40, Reliability::Medium), Some([60.0, 240.0]));
+        assert_eq!(range(&item, 40, Reliability::Low), Some([40.0, 360.0]));
+        assert_eq!(range(&item, 251, Reliability::Low), None);
+        item.rarity = Some(Rarity::Unique);
+        assert_eq!(range(&item, 40, Reliability::Medium), None);
     }
 
     #[test]

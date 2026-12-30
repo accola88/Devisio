@@ -66,6 +66,8 @@
   "rely_none": "Muy pocas ofertas para una estimación",
   "similar": "No hay ningún objeto igual en venta. Son precios de objetos algo peores; el tuyo vale más bien más.",
   "based_on": "de %1 vendedores",
+  "sold_for": "Se suele vender por entre %1 y %2",
+  "is_least": "A menudo vale más, pues se encontraron demasiados",
   "left_out": "%1 sospechosamente baratas sin contar",
   "found": "%1 encontradas",
   "none_found": "No hay ofertas. Quita filtros o baja los mínimos.",

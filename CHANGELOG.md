@@ -42,6 +42,8 @@
   What you choose yourself is searched just so.
 - The price of a rare item counts as uncertain when more than 250 are found or when the offers lie more than twice apart. Of 97 sold
   items, 8 % of the prices without that mark were off by more than 5 times, and 38 % of those with it.
+- The price window tells what most rare items like yours were sold for. The offers lie closer together than what buyers paid: only 29 %
+  of the sales were between the quick and the high price.
 - A bad tier is no longer searched beside two good modifiers, since buyers do not pay for it. A Crimson Amulet that sold for 1,389
   Exalted Orbs showed 15,886, now 5,542.
 - Maximum Quality on rings and amulets is ticked from the start, and one click takes it out of the search. A Gold Ring that sold

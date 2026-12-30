@@ -66,6 +66,8 @@
   "rely_none": "Trop peu d'offres pour une estimation",
   "similar": "Aucun objet équivalent en vente. Prix d'objets un peu moins bons, le vôtre vaut plutôt davantage.",
   "based_on": "de %1 vendeurs",
+  "sold_for": "Vendu le plus souvent entre %1 et %2",
+  "is_least": "Vaut souvent plus, car trop d'objets trouvés",
   "left_out": "%1 offres trop bon marché ignorées",
   "found": "%1 trouvés",
   "none_found": "Aucune offre. Retirez des filtres ou baissez les minimums.",

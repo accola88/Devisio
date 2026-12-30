@@ -66,6 +66,8 @@
   "rely_none": "Zu wenige Angebote für eine Schätzung",
   "similar": "Kein gleichwertiges Angebot. Preise etwas schwächerer Items, deins ist eher mehr wert.",
   "based_on": "aus %1 Verkäufern",
+  "sold_for": "Meist verkauft für %1 bis %2",
+  "is_least": "Oft mehr wert, da zu viele gefunden wurden",
   "left_out": "%1 verdächtig günstige nicht gezählt",
   "found": "%1 gefunden",
   "none_found": "Keine Angebote. Entferne Filter oder senke die Mindestwerte.",

@@ -94,6 +94,12 @@ QtObject {
         return (seconds >= 3600 ? Math.floor(seconds / 3600) + ":" : "") + two(seconds / 60) + ":" + two(seconds);
     }
 
+    /// What most items like it were sold for, in the coin of the price, so that all three can be compared.
+    function range(results: var): string {
+        const [whole, coin] = coins(results.fair), [low, high] = results.sold_for.map(p => number(p.exalted / results.fair.exalted * whole));
+        return t("sold_for", [low, high + " " + coin]);
+    }
+
     /// How much less the item would cost without a modifier.
     function difference(worth: var): string {
         if (!worth?.price)

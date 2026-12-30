@@ -92,6 +92,15 @@ Rectangle {
             }
         }
         Caption {
+            // The offers lie closer together than what buyers paid
+            Layout.fillWidth: true
+            visible: text !== "" && !paid.visible
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            size: 13.5
+            text: win.results?.sold_for ? Texts.range(win.results) : win.results?.is_least ? Texts.t("is_least") : ""
+        }
+        Caption {
             Layout.fillWidth: true
             visible: win.results?.similar ?? false
             horizontalAlignment: Text.AlignHCenter

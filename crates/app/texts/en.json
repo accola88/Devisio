@@ -66,6 +66,8 @@
   "rely_none": "Too few listings for an estimate",
   "similar": "No equal item for sale. Prices of slightly worse items, yours is rather worth more.",
   "based_on": "from %1 sellers",
+  "sold_for": "Usually sold for %1 to %2",
+  "is_least": "Often worth more, since too many were found",
   "left_out": "%1 suspiciously cheap not counted",
   "found": "%1 found",
   "none_found": "No listings. Remove filters or lower the minimums.",
