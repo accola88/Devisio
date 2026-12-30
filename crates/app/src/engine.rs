@@ -29,7 +29,7 @@ use pages::Pages;
 use tags::{Checked, Sight, TagView, Tags, Value};
 use waystones::{DangerMark, Waystone};
 use things::{AnointView, FittedView, Related, ReworkChoices, ReworkedView, ThingView};
-use devisio_core::pricing::{apply, filter_view, find, price_in, read_options, read_sellers, reliability_name, FilterEdit, FilterView, Options, Price, Results};
+use devisio_core::pricing::{apply, filter_view, find, price_in, read_options, read_sellers, reliability_name, FilterEdit, FilterView, Fit, Options, Price, Results};
 use devisio_core::compare::{compare, Difference};
 use devisio_core::advice::{self, Known};
 use devisio_core::config::{self, Config, Provider, SearchText, TextKind};
@@ -90,7 +90,13 @@ pub const LAST_ITEM: &str = "last-item.json";
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Request {
-    Search { filters: Vec<FilterEdit>, options: Options },
+    Search {
+        filters: Vec<FilterEdit>,
+        options: Options,
+        /// The user left the search to Devisio.
+        #[serde(default)]
+        is_suggested: bool,
+    },
     /// Asks the AI what to compare with.
     Advise { options: Options },
     AiKey { provider: Provider, key: String },
@@ -215,6 +221,8 @@ pub enum Event<'a> {
     Advice { action: advice::Action, reason: String, next: String, filters: Vec<FilterView> },
     /// The providers with a stored key. The keys themselves stay here.
     AiKeys { providers: Vec<Provider> },
+    /// The search found too many items with the filters that are shown, so it went on with these.
+    Narrowed { filters: Vec<FilterView> },
     Results(Box<Results>),
     SearchFailed { problem: &'static str, detail: String },
     /// What the filter adds to the price. Without a price there was too little to compare with.
@@ -904,7 +912,7 @@ impl Engine {
 
     fn request(&mut self, request: Request) {
         match request {
-            Request::Search { filters, options } => self.search_again(&filters, &options),
+            Request::Search { filters, options, is_suggested } => self.search_again(&filters, &options, is_suggested),
             Request::Advise { options } => self.advise(&options),
             Request::AiKey { provider, key } => self.set_key(provider, &key),
             Request::Save { config } => self.save(config),
@@ -1506,7 +1514,7 @@ impl Engine {
         self.share_rates();
         let (client, messages) = (self.client.clone(), self.messages.clone());
         let work = move || {
-            let answer = guarded(|| find(&client, &watched.league, &item, &search, &filters, true));
+            let answer = guarded(|| find(&client, &watched.league, &item, &search, &filters, Fit::Wider));
             let (price, is_rough, problem) = match answer {
                 Ok(results) => (results.fair.map(|p| p.exalted), results.reliability == "low", None),
                 Err(e) => (None, false, Some(e.to_string())),
@@ -1730,6 +1738,7 @@ impl Engine {
         self.worth = insight.traded.as_ref().map(|t| t.stack.unwrap_or(t.price).exalted);
         self.is_paid = is_priced;
         self.is_rough = !is_priced;
+        let is_suggested = opening.saved.is_none();
         let (search, options) = match opening.saved {
             Some((edits, options)) => {
                 apply(&mut filters, &edits);
@@ -1758,7 +1767,7 @@ impl Engine {
         // The answer to the search before must not show up here
         self.next_number();
         if !is_priced {
-            self.search(search);
+            self.search(search, is_suggested);
         }
     }
 
@@ -1778,25 +1787,27 @@ impl Engine {
         }
     }
 
-    fn search_again(&mut self, edits: &[FilterEdit], options: &Options) {
+    fn search_again(&mut self, edits: &[FilterEdit], options: &Options, is_suggested: bool) {
         let Some((_, filters)) = &mut self.current else { return };
         apply(filters, edits);
         // The user can have changed what it looks for
         self.notes_price = false;
-        self.search(read_options(options));
+        self.search(read_options(options), is_suggested);
     }
 
-    fn search(&mut self, search: Search) {
+    /// What the user chose is searched just so. Else Devisio may add modifiers when it finds too many items.
+    fn search(&mut self, search: Search, is_suggested: bool) {
         let Some((item, filters)) = self.current.clone() else { return };
         self.stash.make_room();
         (self.emit)(Event::Searching);
         self.share_rates();
         let (number, league) = (self.next_number(), self.league());
         let (client, messages) = (self.client.clone(), self.messages.clone());
+        let fit = if is_suggested && self.config.select_valuable { Fit::Both } else { Fit::Wider };
         let work = move || {
             let answer = guarded(|| {
                 let league = known_league(league, &client, &messages)?;
-                find(&client, &league, &item, &search, &filters, true).map(Box::new)
+                find(&client, &league, &item, &search, &filters, fit).map(Box::new)
             });
             let _ = messages.send(Message::Answer { number, answer });
         };
@@ -1815,7 +1826,7 @@ impl Engine {
         let work = move || {
             let answer = guarded(|| {
                 let league = known_league(league, &client, &messages)?;
-                find(&client, &league, &item, &search, &filters, false).map(Box::new)
+                find(&client, &league, &item, &search, &filters, Fit::Exact).map(Box::new)
             });
             let _ = messages.send(Message::Valued { number, index, answer });
         };
@@ -1914,6 +1925,12 @@ impl Engine {
                 return (self.emit)(Event::SearchFailed { problem, detail });
             }
         };
+        if let Some(filters) = results.narrowed.take() {
+            (self.emit)(Event::Narrowed { filters: filters.iter().map(filter_view).collect() });
+            if let Some((_, current)) = &mut self.current {
+                *current = filters;
+            }
+        }
         if let (Some(fair), false) = (results.fair, results.limit.is_some()) {
             self.note_price(fair, results.reliability == "low");
         }

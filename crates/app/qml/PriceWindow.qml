@@ -246,12 +246,21 @@ Window {
         additions = additions.filter(a => a.id !== event.id).concat(event.rows.length ? [event] : []);
     }
 
+    /// What Devisio searched in the end, since the filters it began with found too many items.
+    function takeNarrowed(used: var) {
+        // What the user changed meanwhile stays
+        if (changed || typing || mode !== "suggested")
+            return;
+        filters = used;
+        suggestion = JSON.stringify([filters, JSON.parse(suggestion)[1]]);
+    }
+
     function edits(): var {
         return filters.map(f => ({ enabled: f.enabled, min: f.min, max: f.max }));
     }
 
     function search() {
-        request({ kind: "search", filters: edits(), options: options });
+        request({ kind: "search", filters: edits(), options: options, is_suggested: mode === "suggested" });
         isOutdated = isOutdated || changed;
         changed = false;
         typing = false;

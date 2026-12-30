@@ -6,7 +6,7 @@ use crate::engine::gear::{changes_with, sums_of, GearView};
 use crate::engine::{cache_folder, exchange_file, stored_lists, value_of, view, LAST_ITEM, LEAGUES_AGE};
 use crate::journal::{now, Journal};
 use crate::stash::Stash;
-use devisio_core::pricing::{filter_view, find, read_sellers, reliability_name, Results};
+use devisio_core::pricing::{filter_view, find, Fit, read_sellers, reliability_name, Results};
 use devisio_core::compare::compare;
 use devisio_core::config::{self, Config};
 use devisio_core::craft::craft;
@@ -170,7 +170,7 @@ impl Devisio {
             let mut search = Search::for_item(&item);
             search.sellers = read_sellers(&config.sellers);
             let filters = tools.filters(&item, &config);
-            tools.search(&config, &item, &search, &filters, true)
+            tools.search(&config, &item, &search, &filters, if config.select_valuable { Fit::Both } else { Fit::Wider })
         })
         .await
     }
@@ -197,7 +197,7 @@ impl Devisio {
             search.sellers = read_sellers(args.sellers.as_deref().unwrap_or(&config.sellers));
             search.any_base = args.any_base.unwrap_or(search.any_base);
             search.min_item_level = args.min_item_level.or(search.min_item_level);
-            tools.search(&config, &item, &search, &filters, false)
+            tools.search(&config, &item, &search, &filters, Fit::Exact)
         })
         .await
     }
@@ -293,7 +293,7 @@ impl Devisio {
             let mut search = Search::for_item(&item);
             search.sellers = read_sellers(&config.sellers);
             search.max_price = args.budget.filter(|b| *b > 0.0);
-            let mut found = tools.search(&config, &item, &search, &filters, false)?;
+            let mut found = tools.search(&config, &item, &search, &filters, Fit::Exact)?;
             if search.max_price.is_some() {
                 found["note"] = json!("Only listings within the budget were searched, so this says nothing about the usual price.");
             }
@@ -448,13 +448,14 @@ impl Tools {
         Ok(known.1.clone())
     }
 
-    fn search(&self, config: &Config, item: &Item, search: &Search, filters: &[StatFilter], widen: bool) -> Answer {
+    fn search(&self, config: &Config, item: &Item, search: &Search, filters: &[StatFilter], fit: Fit) -> Answer {
         // For the rates of the currencies. Without them the trade site tells them
         let _ = self.exchange(config);
         self.client.set_account(&config.stash.account);
-        let mut found = find(&self.client, &self.league(config)?, item, search, filters, widen).map_err(|e| e.to_string())?;
+        let mut found = find(&self.client, &self.league(config)?, item, search, filters, fit).map_err(|e| e.to_string())?;
         found.listings.truncate(SHOWN_LISTINGS);
-        Ok(shown(item, &found, filters))
+        let used = found.narrowed.take();
+        Ok(shown(item, &found, used.as_deref().unwrap_or(filters)))
     }
 }
 

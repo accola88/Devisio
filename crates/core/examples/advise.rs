@@ -41,7 +41,7 @@ fn main() {
     let results = loop {
         let found = match &advice {
             Some(advice) => find_advised(&client, league, &item, &search, &filters, advice).0,
-            None => find(&client, league, &item, &search, &filters, true),
+            None => find(&client, league, &item, &search, &filters, Fit::Both),
         };
         match found {
             Err(TradeError::Limited(seconds)) => std::thread::sleep(std::time::Duration::from_secs(seconds + 1)),

@@ -11,7 +11,7 @@
 mod common;
 
 use common::{exchange, lines, now, write, HOUR};
-use devisio_core::{exchange::Exchange, filters::stat_filters, listing_text::item_text, lists::TradeLists, parser::parse, pricing::find, trade::*};
+use devisio_core::{exchange::Exchange, filters::stat_filters, listing_text::item_text, lists::TradeLists, parser::parse, pricing::{find, Fit}, trade::*, wants::wanted};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -127,14 +127,15 @@ fn texts(file: &str) {
     }
 }
 
-/// Which modifiers are searched for each text of a file that `texts` wrote. Needs no network.
+/// Which modifiers are searched for each text of a file that `texts` wrote, and which come next when that finds too many. Needs no network.
 fn chosen(file: &str) {
     let lists = lists();
     for line in lines(file) {
         let item = parse(line["text"].as_str().unwrap_or_default(), &lists);
         let filters: Vec<_> = item.iter().flat_map(|i| stat_filters(i, 10.0, true)).filter(|f| !f.hidden).collect();
+        let next: Vec<&str> = item.iter().flat_map(|i| wanted(&filters, i)).map(|n| filters[n].refs.as_str()).collect();
         let part = |on: bool| filters.iter().filter(|f| f.enabled == on).map(|f| format!("{} {:?} {}", f.tag, f.tier, f.refs)).collect::<Vec<_>>();
-        println!("{}", json!({ "id": line["id"], "chosen": part(true), "others": part(false) }));
+        println!("{}", json!({ "id": line["id"], "chosen": part(true), "others": part(false), "next": next }));
     }
 }
 
@@ -200,7 +201,7 @@ fn price(file: &str, minutes: u64, count: usize, others: &[String]) {
         };
         let filters = stat_filters(&item, 10.0, true);
         let search = Search::for_item(&item);
-        let Some(found) = patient(|| find(&client, &league, &item, &search, &filters, true)) else { continue };
+        let Some(found) = patient(|| find(&client, &league, &item, &search, &filters, Fit::Both)) else { continue };
         let rivals = rivals(&client, &league, others, &was["id"]);
         done += 1;
         let chosen: Vec<&str> = filters.iter().filter(|f| f.enabled).map(|f| f.text.as_str()).collect();

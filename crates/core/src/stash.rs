@@ -8,7 +8,7 @@ use crate::item::{Item, Rarity};
 use crate::listing_text::item_text;
 use crate::lists::TradeLists;
 use crate::parser::parse;
-use crate::pricing::{find, reliability_name};
+use crate::pricing::{find, reliability_name, Fit};
 use crate::sales::vanished;
 use crate::trade::{without_links, Search, Sellers, TradeClient, TradeError, PER_FETCH};
 use serde::{Deserialize, Serialize};
@@ -284,8 +284,8 @@ pub fn price(
 pub fn worth(client: &TradeClient, league: &str, item: &Item, sellers: Sellers, tolerance: f64) -> Result<Option<Worth>, TradeError> {
     let search = Search { sellers, ..Search::for_item(item) };
     // One with rolls that no other has is still worth as much as the usual ones
-    let is_unique = item.rarity == Some(Rarity::Unique);
-    let results = find(client, league, item, &search, &stat_filters(item, tolerance, true), is_unique)?;
+    let fit = if item.rarity == Some(Rarity::Unique) { Fit::Wider } else { Fit::Narrower };
+    let results = find(client, league, item, &search, &stat_filters(item, tolerance, true), fit)?;
     let prices = results.quick.zip(results.fair).zip(results.high);
     Ok(prices.map(|((quick, fair), high)| Worth {
         quick: quick.exalted,

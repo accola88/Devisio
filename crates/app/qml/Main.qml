@@ -229,6 +229,9 @@ Item {
             window.filters = event.filters;
             window.changed = false;
             break;
+        case "narrowed":
+            window.takeNarrowed(event.filters);
+            break;
         case "ai_keys":
             aiKeys = event.providers;
             break;

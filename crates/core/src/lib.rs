@@ -40,3 +40,4 @@ pub mod store;
 pub mod suggest;
 pub mod totals;
 pub mod trade;
+pub mod wants;

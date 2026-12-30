@@ -28,6 +28,8 @@ const ENOUGH_TO_AGREE: usize = 8;
 const AGREEMENT: f64 = 1.1;
 /// The same while few requests are left.
 const ROUGH_AGREEMENT: f64 = 1.3;
+/// What the user waits at most for a search that only makes the price better.
+const SHORT_WAIT: Duration = Duration::from_secs(3);
 /// A longer wait is shown to the user instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(12);
 /// Nobody looks at a request in the background.
@@ -486,6 +488,10 @@ impl Limits {
         wait
     }
 
+    fn have_room(&self, now: u64) -> bool {
+        !self.whole.is_scarce(now) && self.whole.wait(now).max(self.search.wait(now)) <= SHORT_WAIT
+    }
+
     fn of(&mut self, policy: Policy) -> &mut RateLimiter {
         match policy {
             Policy::Search => &mut self.search,
@@ -548,11 +554,21 @@ pub struct TradeClient {
     is_background: bool,
 }
 
+/// The answer to a search: the ids of the cheapest offers, and how many there are.
+#[derive(Clone)]
+struct Found {
+    id: String,
+    total: usize,
+    ids: Vec<String>,
+}
+
 pub struct Shared {
     site: String,
     agent: ureq::Agent,
     limits: SharedLimits,
     cache: Mutex<HashMap<String, (SystemTime, Listings)>>,
+    /// What searches found, before anyone asks for the offers.
+    found: Mutex<HashMap<String, (SystemTime, Found)>>,
     rates: Mutex<HashMap<(String, String), (SystemTime, Option<f64>)>>,
     /// The rates of one league from the trades of the exchange, by the trade id of the currency.
     traded: Mutex<Option<TradedRates>>,
@@ -589,6 +605,7 @@ impl TradeClient {
             agent: config.into(),
             limits,
             cache: Mutex::default(),
+            found: Mutex::default(),
             rates: Mutex::default(),
             traded: Mutex::default(),
             account: Mutex::default(),
@@ -690,12 +707,37 @@ impl TradeClient {
         TradeLists::read(&items, &stats).map_err(|e| TradeError::Site(e.to_string()))
     }
 
+    fn look(&self, league: &str, query: &Value) -> Result<Found> {
+        let key = format!("{league}{query}");
+        let hit = lock(&self.found).get(&key).cloned();
+        if let Some((_, found)) = hit.filter(|(at, _)| is_younger(*at, CACHE_AGE)) {
+            return Ok(found);
+        }
+        let answer = self.request(Policy::Search, &format!("search/poe2/{}", encode(league)), Some(query))?;
+        let ids: Vec<String> = answer["result"].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(str::to_owned)).collect();
+        let total = answer["total"].as_u64().unwrap_or(ids.len() as u64) as usize;
+        let found = Found { id: answer["id"].as_str().unwrap_or_default().to_owned(), total, ids };
+        let mut kept = lock(&self.found);
+        kept.retain(|_, (at, _)| is_younger(*at, CACHE_AGE));
+        kept.insert(key, (SystemTime::now(), found.clone()));
+        Ok(found)
+    }
+
+    /// How many items a search finds. A `search` for the same right after it needs only the requests for the offers.
+    pub fn count(&self, league: &str, query: &Value) -> Result<usize> {
+        self.look(league, query).map(|found| found.total)
+    }
+
+    /// Whether one more search is worth it: the user does not wait long for it, and enough is left for the next items.
+    pub fn has_room(&self) -> bool {
+        self.is_background || self.limits.with(|limits, now| limits.have_room(now))
+    }
+
     /// Finds the cheapest listings, at most `count`.
     pub fn search(&self, league: &str, query: &Value, count: usize) -> Result<Listings> {
         let mut found = self.cached(&format!("{league}{count}{query}"), || {
-            let answer = self.request(Policy::Search, &format!("search/poe2/{}", encode(league)), Some(query))?;
-            let id = answer["id"].as_str().unwrap_or_default().to_owned();
-            let ids: Vec<&str> = answer["result"].as_array().into_iter().flatten().filter_map(Value::as_str).take(count).collect();
+            let Found { id, total, mut ids } = self.look(league, query)?;
+            ids.truncate(count);
             let (mut listings, mut is_partial) = (Vec::new(), false);
             for part in ids.chunks(PER_FETCH) {
                 let page = self.request(Policy::Fetch, &format!("fetch/{}?query={id}&realm=poe2", part.join(",")), None);
@@ -718,7 +760,6 @@ impl TradeClient {
                     Err(e) => return Err(e),
                 }
             }
-            let total = answer["total"].as_u64().unwrap_or(ids.len() as u64) as usize;
             Ok(Listings { id, total, is_exchange: false, is_partial, listings })
         })?;
         self.convert(league, &mut found.listings);
@@ -945,6 +986,28 @@ mod tests {
         assert_eq!((sent(true, start + 240_000), sent(false, start + 240_000)), (0, 4));
         assert_eq!((sent(false, start + 480_000), sent(false, start + 550_000)), (17, 3));
         assert_eq!(sent(true, start + 1_300_000), 12);
+    }
+
+    #[test]
+    fn a_search_more_is_only_sent_when_there_is_room() {
+        let mut limits = Limits::default();
+        let now = 1_800_000_000_000;
+        let header = |name: &str| match name {
+            "x-rate-limit-rules" => Some("Ip".to_owned()),
+            "x-rate-limit-ip" => Some("5:10:60".to_owned()),
+            "x-rate-limit-ip-state" => Some("1:10:0".to_owned()),
+            _ => None,
+        };
+        limits.search.answered(now, header);
+        assert!(limits.have_room(now));
+        while limits.take(Policy::Search, false, now).is_zero() {}
+        assert!(!limits.have_room(now), "the user would wait for seconds");
+        assert!(limits.have_room(now + 9_500));
+        // The site also counts all requests together
+        for second in 0..9 {
+            limits.whole.sent(now + 10_000 + second * 1000);
+        }
+        assert!(!limits.have_room(now + 25_000));
     }
 
     #[test]

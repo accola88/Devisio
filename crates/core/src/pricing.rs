@@ -6,11 +6,47 @@ use crate::filters::{self, with_sign, StatFilter};
 use crate::history::{key, Trend};
 use crate::item::{Generation, Item, Rarity};
 use crate::trade::{browser_url, query, Listing, Listings, Search, Sellers, TradeClient, TradeError};
+use crate::wants::wanted;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 
 const LISTINGS: usize = 20;
 /// With fewer sellers a search the AI chose goes on without the modifiers that are only wanted.
 const ENOUGH_SELLERS: usize = 5;
+
+/// How a search may differ from the filters that it is given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fit {
+    /// Not at all.
+    Exact,
+    /// When there is nothing to compare with, it looks for slightly worse items.
+    Wider,
+    /// When it finds too many, it also looks for what else the buyers of this type of item want.
+    Narrower,
+    Both,
+}
+
+impl Fit {
+    fn is_wider(self) -> bool {
+        matches!(self, Self::Wider | Self::Both)
+    }
+
+    fn is_narrower(self) -> bool {
+        matches!(self, Self::Narrower | Self::Both)
+    }
+}
+
+/// Of more items than this the cheapest are much worse than the one of the user. Of 12 sold items with that many, a narrower
+/// search came closer to the price each time.
+const BROAD: usize = 250;
+/// A narrower search goes on until it finds no more than this.
+const ALIKE: usize = 100;
+/// So many that one more modifier will not be enough.
+const FAR_TOO_MANY: usize = 1000;
+/// Fewer items than this make no price.
+const FEWEST: usize = 5;
+/// Each step costs a request.
+const STEPS: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilterEdit {
@@ -72,6 +108,9 @@ pub struct Results {
     pub key: Option<String>,
     /// Nothing like the item is for sale, so the prices are those of slightly worse ones.
     pub similar: bool,
+    /// The filters that were used instead, when those of the item found too many.
+    #[serde(skip)]
+    pub narrowed: Option<Vec<StatFilter>>,
     /// Only offers up to a price were searched, so they do not tell what the item is worth.
     pub limit: Option<Price>,
     pub listings: Vec<ListingView>,
@@ -233,16 +272,65 @@ fn misses_worth(item: &Item, filters: &[StatFilter]) -> bool {
     !item.unknown.is_empty() || filters::misses_special(filters, item)
 }
 
-/// Searches the trade site and works out what the item is worth. With `widen` it looks for slightly worse items when
-/// there is nothing to compare with.
+/// Adds what else the buyers of this type of item want, until the search finds few enough items that are really like it.
+/// `None` when that changes nothing. `count` tells how many items a search finds, and `has_room` whether to ask once more.
+fn narrow(
+    item: &Item,
+    filters: &[StatFilter],
+    count: impl Fn(&[StatFilter]) -> Result<usize, TradeError>,
+    has_room: impl Fn() -> bool,
+) -> Result<Option<Vec<StatFilter>>, TradeError> {
+    let mut left: VecDeque<usize> = wanted(filters, item).into();
+    if left.is_empty() {
+        return Ok(None);
+    }
+    let mut total = count(filters)?;
+    if total <= BROAD {
+        return Ok(None);
+    }
+    let mut used = filters.to_vec();
+    let (mut is_changed, mut one_by_one) = (false, false);
+    for _ in 0..STEPS {
+        if total <= ALIKE || left.is_empty() || !has_room() {
+            break;
+        }
+        let several = if total > FAR_TOO_MANY && !one_by_one { left.len().min(2) } else { 1 };
+        let mut next = used.clone();
+        left.iter().take(several).for_each(|index| next[*index].enabled = true);
+        match count(&next) {
+            Ok(found) if found >= FEWEST => {
+                (used, total, is_changed) = (next, found, true);
+                left.drain(..several);
+            }
+            // Both together were too much
+            Ok(_) if several > 1 => one_by_one = true,
+            Ok(_) => {
+                left.pop_front();
+            }
+            Err(e) => {
+                log::warn!("no narrower search: {e}");
+                break;
+            }
+        }
+    }
+    Ok(is_changed.then_some(used))
+}
+
+/// Searches the trade site and works out what the item is worth.
 pub fn find(
     client: &TradeClient,
     league: &str,
     item: &Item,
     search: &Search,
     filters: &[StatFilter],
-    widen: bool,
+    fit: Fit,
 ) -> Result<Results, TradeError> {
+    let narrowed = if fit.is_narrower() && search.max_price.is_none() && !item.is_goods() {
+        narrow(item, filters, |filters| client.count(league, &query(item, search, filters)), || client.has_room())?
+    } else {
+        None
+    };
+    let filters = narrowed.as_deref().unwrap_or(filters);
     let body = query(item, search, filters);
     let mut found = match item.info.trade_tag.as_ref().filter(|_| item.is_goods()) {
         Some(tag) => client.exchange(league, tag, 1)?,
@@ -258,7 +346,7 @@ pub fn find(
         (worth, unpriced) = (None, 0);
     }
     let mut similar = false;
-    if widen && search.max_price.is_none() && worth.is_none() && unpriced * 5 <= found.listings.len() && !found.is_exchange {
+    if fit.is_wider() && search.max_price.is_none() && worth.is_none() && unpriced * 5 <= found.listings.len() && !found.is_exchange {
         for step in 0..3 {
             let wider = match item.rarity {
                 Some(Rarity::Unique) => filters::widen_unique(filters, step),
@@ -281,7 +369,8 @@ pub fn find(
     }
     if let Some(worth) = &mut worth {
         // The cheapest of so many are far below what most of them cost. Copies of a unique are more alike
-        let is_lower_limit = item.rarity != Some(Rarity::Unique) && !found.is_exchange && found.total >= COUNTED;
+        let most = if item.rarity == Some(Rarity::Rare) { BROAD + 1 } else { COUNTED };
+        let is_lower_limit = item.rarity != Some(Rarity::Unique) && !found.is_exchange && found.total >= most;
         if similar || is_lower_limit || misses_worth(item, filters) {
             worth.reliability = Reliability::Low;
         }
@@ -324,6 +413,7 @@ pub fn find(
                 mods: l.mods,
             })
             .collect(),
+        narrowed,
     })
 }
 
@@ -339,13 +429,13 @@ pub fn find_advised(
     let mut few = None;
     if !advice.wanted.is_empty() {
         let strict = choose(advice, filters, true);
-        match find(client, league, item, search, &strict, false) {
+        match find(client, league, item, search, &strict, Fit::Exact) {
             Ok(results) if results.sellers < ENOUGH_SELLERS => few = Some((results, strict)),
             result => return (result, strict),
         }
     }
     let filters = choose(advice, filters, false);
-    match (find(client, league, item, search, &filters, true), few) {
+    match (find(client, league, item, search, &filters, Fit::Wider), few) {
         // A few equal items are better than nothing
         (Err(e), Some((results, strict))) if results.fair.is_some() => {
             log::warn!("no wider search: {e}");
@@ -403,6 +493,65 @@ mod tests {
         let misses = |item: &Item| misses_worth(item, &filters::stat_filters(item, 10.0, true));
         assert!(!misses(&read("16(15-18)% increased Rarity of Items found")));
         assert!(misses(&read("16(15-18)% increased Something of a new league")));
+    }
+
+    /// A jewel with four modifiers, of which only the first is searched for.
+    fn jewel() -> (Item, Vec<StatFilter>) {
+        let text = "Item Class: Jewels\nRarity: Rare\nA B\nEmerald\n--------\nItem Level: 82\n--------\n\
+            { Prefix Modifier \"Kinship\" (Tier: 1) }\nCompanions deal 17(12-18)% increased Damage\n\
+            { Prefix Modifier \"Kindred\" (Tier: 1) }\nCompanions have 16(12-18)% increased maximum Life\n\
+            { Suffix Modifier \"of Prolonging\" (Tier: 1) }\n6(6-9)% increased Flask Effect Duration\n\
+            { Suffix Modifier \"of Infection\" (Tier: 1) }\n6(6-9)% increased Poison Duration\n";
+        let item = crate::parser::parse(text, &crate::lists::TradeLists::default()).unwrap();
+        let filters = filters::stat_filters(&item, 10.0, true);
+        assert_eq!((filters.iter().filter(|f| f.enabled).count(), wanted(&filters, &item).len()), (1, 3));
+        (item, filters)
+    }
+
+    /// How many modifiers are searched in the end when searches for one to four of them find so many items, and how many
+    /// requests that takes.
+    fn narrowed(totals: [usize; 4]) -> (usize, usize) {
+        let (item, filters) = jewel();
+        let on = |filters: &[StatFilter]| filters.iter().filter(|f| f.enabled).count();
+        let asked = std::cell::Cell::new(0);
+        let count = |filters: &[StatFilter]| {
+            asked.set(asked.get() + 1);
+            Ok(totals[on(filters) - 1])
+        };
+        let used = narrow(&item, &filters, count, || true).unwrap();
+        (used.map_or(1, |used| on(&used)), asked.get())
+    }
+
+    #[test]
+    fn a_search_that_finds_too_many_gets_narrower() {
+        assert_eq!(narrowed([250, 20, 9, 6]), (1, 1), "few enough at once");
+        assert_eq!(narrowed([300, 150, 60, 6]), (3, 3), "once it is narrower it goes on");
+        assert_eq!(narrowed([800, 60, 9, 6]), (2, 2), "one more is enough");
+        assert_eq!(narrowed([10_000, 4000, 40, 6]), (3, 2), "two at once save a request");
+        assert_eq!(narrowed([10_000, 4000, 400, 12]), (4, 3));
+    }
+
+    #[test]
+    fn a_narrower_search_still_finds_enough() {
+        // Two at once leave nothing, so it takes one of them
+        assert_eq!(narrowed([10_000, 300, 2, 0]), (2, 4));
+        // What no other item has does not count
+        assert_eq!(narrowed([800, 1, 1, 0]), (1, 4));
+    }
+
+    #[test]
+    fn a_failed_narrower_search_keeps_the_one_before() {
+        let (item, filters) = jewel();
+        let asked = std::cell::Cell::new(0);
+        let count = |_: &[StatFilter]| {
+            asked.set(asked.get() + 1);
+            if asked.get() < 3 { Ok(900) } else { Err(TradeError::Site("busy".into())) }
+        };
+        let used = narrow(&item, &filters, count, || true).unwrap().unwrap();
+        assert_eq!((used.iter().filter(|f| f.enabled).count(), asked.get()), (2, 3));
+        assert!(narrow(&item, &filters, |_| Err(TradeError::Site("down".into())), || true).is_err());
+        // Without room for more it stays as it is
+        assert!(narrow(&item, &filters, |_| Ok(9000), || false).unwrap().is_none());
     }
 
     #[test]
