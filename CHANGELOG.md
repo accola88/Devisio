@@ -39,7 +39,9 @@
   a price of 1 Exalted Orb.
 - When a search for a rare item finds too many, Devisio adds what else buyers want, in an order of its own for each type of item, and
   ticks it in the price window. The cheapest of thousands are much worse items: a Sapphire that sold for 2,813 Exalted Orbs showed 1.
-  Where still more than 250 are found, the price counts as uncertain. What you choose yourself is searched just so.
+  What you choose yourself is searched just so.
+- The price of a rare item counts as uncertain when more than 250 are found or when the offers lie more than twice apart. Of 97 sold
+  items, 8 % of the prices without that mark were off by more than 5 times, and 38 % of those with it.
 - A bad tier is no longer searched beside two good modifiers, since buyers do not pay for it. A Crimson Amulet that sold for 1,389
   Exalted Orbs showed 15,886, now 5,542.
 - Maximum Quality on rings and amulets is ticked from the start, and one click takes it out of the search. A Gold Ring that sold

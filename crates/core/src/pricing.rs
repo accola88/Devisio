@@ -46,6 +46,9 @@ const ALIKE: usize = 100;
 const FAR_TOO_MANY: usize = 1000;
 /// Fewer items than this make no price. A few that are really alike still come closer than the cheapest of thousands.
 const FEWEST: usize = 3;
+/// Between a quick and a high price of rare items. Of 97 that were sold, 8 % were off by more than 5 times up to here and with few
+/// enough items found, and 38 % of the others.
+const CLOSE: f64 = 2.0;
 /// Each step costs a request.
 const STEPS: usize = 4;
 
@@ -273,6 +276,16 @@ fn misses_worth(item: &Item, filters: &[StatFilter]) -> bool {
     !item.unknown.is_empty() || filters::misses_special(filters, item)
 }
 
+/// Whether the offers say too little about a rare item. Copies of a unique are more alike.
+fn is_rough(item: &Item, found: &Listings, worth: &Estimate) -> bool {
+    if found.is_exchange || item.rarity == Some(Rarity::Unique) {
+        return false;
+    }
+    // The cheapest of so many are far below what most of them cost
+    let is_rare = item.rarity == Some(Rarity::Rare);
+    found.total >= if is_rare { BROAD + 1 } else { COUNTED } || (is_rare && worth.high > worth.quick * CLOSE)
+}
+
 /// Adds what else the buyers of this type of item want, until the search finds few enough items that are really like it.
 /// `None` when that changes nothing. `order` tells which filters to add, `count` how many items a search finds, and `has_room` whether to ask once more.
 fn narrow(
@@ -374,10 +387,7 @@ pub fn find(
         client.learn(league, item.category.as_deref().unwrap_or_default(), &found.listings);
     }
     if let Some(worth) = &mut worth {
-        // The cheapest of so many are far below what most of them cost. Copies of a unique are more alike
-        let most = if item.rarity == Some(Rarity::Rare) { BROAD + 1 } else { COUNTED };
-        let is_lower_limit = item.rarity != Some(Rarity::Unique) && !found.is_exchange && found.total >= most;
-        if similar || is_lower_limit || misses_worth(item, filters) {
+        if similar || is_rough(item, &found, worth) || misses_worth(item, filters) {
             worth.reliability = Reliability::Low;
         }
     }
@@ -536,6 +546,22 @@ mod tests {
         assert_eq!(narrowed([800, 60, 9, 6]), (2, 2), "one more is enough");
         assert_eq!(narrowed([10_000, 4000, 40, 6]), (3, 2), "two at once save a request");
         assert_eq!(narrowed([10_000, 4000, 400, 12]), (4, 3));
+    }
+
+    #[test]
+    fn a_price_of_a_rare_item_is_rough_when_the_offers_say_little() {
+        let (mut item, _) = jewel();
+        let rough = |item: &Item, total: usize, high: f64| {
+            let worth = Estimate { quick: 100.0, fair: 120.0, high, reliability: Reliability::Medium, sellers: 12, left_out: 0 };
+            is_rough(item, &Listings { total, ..listings(&[]) }, &worth)
+        };
+        assert!(!rough(&item, 250, 200.0));
+        assert!(rough(&item, 251, 200.0), "too many are found");
+        assert!(rough(&item, 40, 210.0), "the prices lie too far apart");
+        item.rarity = Some(Rarity::Unique);
+        assert!(!rough(&item, 20_000, 290.0));
+        item.rarity = Some(Rarity::Normal);
+        assert!(!rough(&item, 9_999, 290.0) && rough(&item, 10_000, 200.0));
     }
 
     #[test]
