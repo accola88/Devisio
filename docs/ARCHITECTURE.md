@@ -251,5 +251,8 @@ in a single step, and Devisio goes on as the new program in the same process, so
 - `cargo run -p devisio-core --example sources -- LEAGUE [Client.txt]` reads the exchange and a log, and prints counts only.
 - The example `track` follows single listings by their id and shows at which prices, compared with the suggested ones, they
   sell: `track start FILE item.txt "Headhunter|Heavy Belt"`, `track follow FILE 15,60`, `track judge FILE`.
+- `sold` compares the prices of Devisio with what items sold for: `sold watch FILE` writes some new offers, and
+  `sold price FILE MINUTES COUNT` prices those that are gone later. `learn FILE` tells from such a file how much single modifiers
+  add. Keep the rounds small, since they use the request limits.
 - `reference` compares the item reader, the filters and the estimate with results of Kalandra for the same input.
 - `advise` is an example too. It prices an item with and without the answer of an AI, to compare both with real sales.

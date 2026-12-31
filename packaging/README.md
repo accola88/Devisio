@@ -6,7 +6,7 @@
 | `release.sh` | a release on GitHub, which running copies find as an update | in use |
 | `arch` | Arch Linux, from the source this folder lies in: `makepkg -si` | tested |
 | `aur` | the AUR | builds from a local archive, not published |
-| `windows` | Windows, as a folder to unpack: `windows/build.sh`, needs Docker | starts under Wine with a stand-in for the game, not tried on Windows |
+| `windows` | Windows, as an installer and as a folder to unpack: `windows/build.sh`, needs Docker | works under Wine with a stand-in for the game; the first test on Windows failed, the version after it is not tried there yet |
 | `flatpak` | all distributions | builds and runs on KDE Plasma 6 with a stand-in for the game, not published |
 
 ## Release on GitHub
@@ -21,7 +21,7 @@ A copy only updates to a higher version.
 
 Before the first release, set `url` in `aur/PKGBUILD` to the place of the public source. With each release:
 
-1. Raise `version` in `Cargo.toml` and `pkgver` in both `PKGBUILD` files, and publish the tag `v0.1.0`.
+1. Raise `version` in `Cargo.toml` and `pkgver` in both `PKGBUILD` files, and publish the tag of the version, such as `v0.1.0`.
 2. In `packaging/aur` run `updpkgsums`, then `makepkg --printsrcinfo > .SRCINFO`.
 3. Build it once with `makepkg`, then push `PKGBUILD` and `.SRCINFO` to the AUR.
 

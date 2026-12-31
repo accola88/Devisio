@@ -1,9 +1,10 @@
 # Devisio
 
-A price checker and companion overlay for Path of Exile 2 that runs natively on Wayland.
+A price checker and companion overlay for Path of Exile 2. It runs natively on Linux with Wayland, and there is an
+[early version for Windows](#windows) to try.
 
-Press `F3` over an item. Devisio reads the text the game copies, searches the official trade site, and shows a quick,
-a fair and a high price together with the listings behind them.
+Press `F3` over an item. Devisio reads the text the game copies, searches the official trade site, and shows the item with a
+quick, an estimated and a high price, together with the offers behind them.
 
 | | |
 | --- | --- |
@@ -12,6 +13,9 @@ a fair and a high price together with the listings behind them.
 
 The pictures show test data.
 
+- Searches a rare item like buyers do: by what matters for its type, with an order that follows the offers your own price checks
+  bring. It tells what most rare items like it were sold for, and says so when a price is uncertain.
+- Shows the price in several currencies on a click. The limits of the search stand right beside the item, and can be folded away.
 - Works with every gamescope setup we test: fullscreen, windowed, scaled, nested Wayland and SDL backends, several
   Xwayland servers. Devisio talks to the X server the game runs in, so the desktop never takes the hotkey.
 - Opens over the game or on a monitor of your choice, sharp at any fractional scale, with its own size for each monitor.
@@ -23,7 +27,7 @@ The pictures show test data.
   up to you, and a list shows only what is worth selling. After one `F6` for each tab the prices come back when you change
   tabs with the mouse.
 - Names the runes in an item, what they cost, how many sockets it has, and which values come from a rune.
-- Takes over the whole currency tab of your stash into your wealth with one press of `F6`.
+- Takes over the whole currency tab of your stash into your wealth with one press of `F6`, and tells which cells it could not read.
 - Tells on a click what a single modifier adds to the price.
 - Currency, runes and other stackable goods get the real prices of the game's currency exchange, with their trend. On
   request a message tells when one reaches a price you choose.
@@ -37,8 +41,8 @@ The pictures show test data.
 - Searches as it suggests, for exactly your item, or only for its base, and opens the last 20 items you checked again.
 - Finds the price of anything by its name, without having the item. For anointments it shows the three liquids in their order.
 - Checks a waystone for dangers with its own key, by ratings you can change with a click. What you look for shows in green, and three
-  profiles keep separate ratings. A green, yellow or red frame stays
-  on each checked waystone in your inventory or stash until you move it.
+  profiles keep separate ratings. A green, yellow or red frame stays on each checked waystone in your inventory or stash until you
+  move it.
 - Tells your share of the experience in each area, on request as a small line over the game.
 - Adds up the resistances, attributes and life of all your gear, shows what is missing, and what would change with a new item.
   With a build from Path of Building it counts the passive tree too, and the search for upgrades keeps to your budget.
@@ -53,12 +57,12 @@ The pictures show test data.
 - Types your own search texts into the stash and your chat commands, such as `/hideout`, into the chat: one key, one text.
 - Changes the tab of the stash with Ctrl and the mouse wheel anywhere on the screen.
 - Shows your session: the time in maps, towns, trials and the hideout, maps per hour, deaths, loot, and what your sale tabs
-  gained. The game writes no gold and no experience for a map into its log, so Devisio does not show them. Past
-  sessions open with a click.
+  gained. Past sessions open with a click. The game writes no gold and no experience for a map into its log, so Devisio does not
+  show them.
 - Takes over settings from Exiled Exchange 2 and Kalandra.
 - An overview window with market, search, stash, sales, watch list, session, wealth, gear, loot by area, strategies,
-  the campaign, your own pictures, search texts, notes, widgets that stay open over the game,
-  each with its own key to show and hide it, and plugins. Each part can be switched off.
+  the campaign, your own pictures, search texts, notes, plugins, and widgets that stay open over the game, each with its own key
+  to show and hide it. Each part can be switched off.
 - Warns when a hotkey is one the game uses itself.
 - The tray icon switches Devisio on and off and has the most used settings. Three looks to choose from.
 - Leaves out listings that look like price fixing, and says how reliable a price is.
@@ -71,7 +75,7 @@ The pictures show test data.
   of your own searches: which modifiers buyers pay for. The pictures of ten currencies come once
   from the server of the game.
 
-This is version 0.1. See the [roadmap](docs/ROADMAP.md) for what comes next and the
+This is version 0.1. See the [changes](CHANGELOG.md) for what is new, the [roadmap](docs/ROADMAP.md) for what comes next and the
 [architecture](docs/ARCHITECTURE.md) for how it works.
 
 ## Rules it follows
@@ -132,6 +136,8 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 
 ## Install
 
+### Linux
+
 You need Rust, Qt 6 (base and declarative) and layer-shell-qt. On Arch Linux:
 
 ```sh
@@ -161,6 +167,22 @@ While it runs, these commands control it, for example from a shortcut of your de
 
 With gamescope, `devisio run` comes first in the launch options: `devisio run -- gamescope -f -- %command%`.
 
+### Windows
+
+The version for Windows is early. In its first test with the real game it slowed the game down and minimised it. The causes found
+are fixed, but so far that is only checked under Wine, with a stand-in for the game. There is no download yet, so you build it
+yourself on Linux with Docker:
+
+```sh
+./packaging/windows/build.sh   # makes an installer and a zip file in target/windows
+```
+
+- Set the game to "Windowed Fullscreen". No other window can lie above exclusive fullscreen.
+- Windows warns about an unknown publisher, since the program is not signed.
+- The installer needs no administrator, updates an older version, and leaves your settings when you remove Devisio.
+
+[More about Windows](docs/WINDOWS.md), and what is not proven yet.
+
 ### Updates
 
 Once a day Devisio asks GitHub for the newest [release](https://github.com/accola88/Devisio/releases), and sends nothing about
@@ -170,11 +192,13 @@ GitHub tells, and starts it once to see whether it runs on your computer. Only t
 it as `devisio.old`.
 
 This works for a Devisio in your home folder, such as `~/.local/bin`. One from a package or a Flatpak only tells about the new
-version, and is updated with the package manager. The released program needs a Qt about as new as that of Arch Linux. Where it
+version, and is updated with the package manager. The one for Windows only tells about it, too. The released program needs a Qt about as new as that of Arch Linux. Where it
 does not start, the old one stays, and you can build the new version from the source.
 
 ## Known limits
 
+- The price of a rare item is an estimate from what others ask, and buyers often pay something else. Take one that is marked
+  as uncertain as a hint only.
 - In daily use it is only tested on KDE Plasma 6, where it follows the game window. On GNOME, Sway, labwc and Xfce the price
   check and the overview were tested with a stand-in for the game. On other desktops with the layer shell protocol, such as
   Sway, it opens on the active monitor.
@@ -194,7 +218,7 @@ does not start, the old one stays, and you can build the new version from the so
 - Devisio does not work out damage by itself, apart from comparing weapons. The damage of your build is the one Path of Building
   put into the export. Life and largest hits after a change of gear are close estimates.
 - Plugins run with your rights. Devisio does not lock them in.
-- Windows is [begun, but does not run yet](docs/WINDOWS.md).
+- On Windows it is [not proven yet](docs/WINDOWS.md) that everything works in the real game. The currency tab was read only in part there.
 
 ## Licence
 

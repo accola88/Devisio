@@ -14,15 +14,15 @@ needed where the game's own interface asks for one.
 
 | Module | Works | Missing |
 | --- | --- | --- |
-| Price | quick, fair and high price, price fixing filter, reliability, value of single modifiers, search by name, candidates for unidentified uniques, items from the same source | |
+| Price | quick, estimated and high price, price fixing filter, reliability, searches by what buyers of each type of item want, what rare items like it were sold for, value of single modifiers, search by name, candidates for unidentified uniques, items from the same source | |
 | Stash | prices on the items of public tabs, asked price too low or too high, what is worth selling, sum, list of probable sales | tabs that are not public, see below |
 | Market | exchange prices, volume, history over 30 days, stack prices, saved searches in folders, message at a wished price | live search, which needs a login |
 | Vision | finds the open stash tab and the items of a Ritual in a picture of the game, reads the rewards of an Expedition; a checked price stays on its item and comes back when the stash opens again | |
 | Craft | affix tiers, open slots, possible modifiers, anointments by passive or liquid, cost per step, craft or sell, price with other runes, quality or catalyst | chances, see below |
-| Wealth | net worth for each league from checked stacks, checked items, public tabs and entries by hand; value over time, gain without newly entered currency, parts of the whole, session profit | all amounts of the currency tab from one picture |
+| Wealth | net worth for each league from the whole currency tab in one picture, checked stacks, checked items, public tabs and entries by hand; value over time, gain without newly entered currency, parts of the whole, session profit | |
 | Atlas | waystone warnings, danger score with a key of its own, profit per map, loot by area and level, maps by level, fights against bosses with deaths and times, comparison of strategies | |
 | Build | import from Path of Building, comparison, resistances, attributes and life of all gear with what is missing, largest hits after a change, upgrade finder with a budget | damage with a new item, see below |
-| Guide | campaign with permanent rewards, 15 bosses of the endgame, own guides, notes, widgets over the game, own pictures, search texts, share of the experience by area, stopwatch | a check of both guides in the game |
+| Guide | campaign with permanent rewards, 16 bosses of the endgame, own guides, notes, widgets over the game, own pictures, search texts, share of the experience by area, stopwatch | a check of both guides in the game |
 | Plugins | programs in any language show rows at items and in the overview | |
 | AI | closer estimate with an AI of the user's choice, MCP server for selling, build and crafting | |
 | Session | time by place, maps per hour, map history, gain of the sale tabs, past sessions with their best drop | |
@@ -33,7 +33,7 @@ needed where the game's own interface asks for one.
 | Version | Content | State |
 | --- | --- | --- |
 | 0.1 | Wayland, gamescope, automatic setup, tray menu, and everything in the column "Works" above | in testing |
-| 0.2 | Windows, [begun](WINDOWS.md); publish the packages for the AUR and as Flatpak, whose files are ready | next |
+| 0.2 | Windows, of which an [early version](WINDOWS.md) can be built and is being tested; publish the packages for the AUR and as Flatpak, whose files are ready | next |
 | 0.3 | Damage with a new item | |
 | 1.0 | Stable release for Linux | |
 
@@ -49,4 +49,5 @@ needed where the game's own interface asks for one.
   no chances.
 - **GNOME** has no layer shell. The X11 overlay works there with a stand-in for the game, but nobody has played with it yet.
 - **The Steam Deck's gaming mode** needs its own way to draw over the game.
-- **Price estimates by a local model** need enough price history first. Devisio collects it from now on.
+- **Prices of rare items** stay rough, since only offers are public and not what was paid. Devisio learns from the offers of the
+  user's own price checks which modifiers count, and sends no requests for that.
