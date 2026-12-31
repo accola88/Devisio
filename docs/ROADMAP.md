@@ -33,7 +33,7 @@ needed where the game's own interface asks for one.
 | Version | Content | State |
 | --- | --- | --- |
 | 0.1 | Wayland, gamescope, automatic setup, tray menu, and everything in the column "Works" above | in testing |
-| 0.2 | Windows, of which an [early version](WINDOWS.md) can be built and is being tested; publish the packages for the AUR and as Flatpak, whose files are ready | next |
+| 0.2 | Windows, of which an [early version](WINDOWS.md) is there to test; publish the packages for the AUR and as Flatpak, whose files are ready | next |
 | 0.3 | Damage with a new item | |
 | 1.0 | Stable release for Linux | |
 

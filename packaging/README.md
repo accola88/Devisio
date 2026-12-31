@@ -3,7 +3,7 @@
 | Folder | For | State |
 | --- | --- | --- |
 | `install.sh` | the current user, into `~/.local` | tested |
-| `release.sh` | a release on GitHub, which running copies find as an update | in use |
+| `release.sh` | a release on GitHub for Linux and Windows, which running copies find as an update. `release-notes.md` is the top of its notes | in use |
 | `arch` | Arch Linux, from the source this folder lies in: `makepkg -si` | tested |
 | `aur` | the AUR | builds from a local archive, not published |
 | `windows` | Windows, as an installer and as a folder to unpack: `windows/build.sh`, needs Docker | works under Wine with a stand-in for the game; the first test on Windows failed, the version after it is not tried there yet |
@@ -13,7 +13,7 @@
 
 1. Raise `version` in `Cargo.toml` and `pkgver` in both `PKGBUILD` files, add the release to the metadata of the Flatpak, run
    `cargo check`, commit and push.
-2. Run `./packaging/release.sh --build` to see whether it builds, then `./packaging/release.sh` to publish. It needs `gh`.
+2. Run `./packaging/release.sh --build` to see whether it builds, then `./packaging/release.sh` to publish. It needs `gh` and Docker.
 
 A copy only updates to a higher version.
 

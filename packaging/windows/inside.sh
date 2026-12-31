@@ -48,6 +48,27 @@ while :; do
   done
   [ $added = 1 ] || break
 done
+# What these libraries are, where their source is, and their licences
+list="$folder/licenses/LIBRARIES.txt"
+printf 'The libraries beside devisio.exe are unchanged builds of Fedora. You may replace them by your own.\nThe source of each: https://src.fedoraproject.org/rpms/ and the name, and https://koji.fedoraproject.org for the version.\n\n' > "$list"
+for file in $(find "$folder" -name '*.dll'); do
+  own=$(find "$system" -name "$(basename "$file")" -type f 2>/dev/null | head -n 1)
+  rpm -qf --qf '%{NAME}\n' "$own"
+done | sort -u | while read -r package; do
+  rpm -q --qf '%{SOURCERPM}: %{LICENSE}\n' "$package" >> "$list"
+  { rpm -qL "$package"; rpm -qd "$package" | grep -iE 'licen[sc]e|copying'; } | sort -u | while read -r text; do
+    [ -f "$text" ] || continue
+    mkdir -p "$folder/licenses/$package"
+    cp "$text" "$folder/licenses/$package"
+  done
+done
+# These packages come without the text, which the ones for Linux have, and zlib its header
+mkdir -p "$folder/licenses/mingw64-openssl" "$folder/licenses/mingw64-bzip2" "$folder/licenses/mingw64-zlib"
+cp /usr/share/licenses/openssl-libs/* "$folder/licenses/mingw64-openssl"
+cp /usr/share/licenses/bzip2-libs/* "$folder/licenses/mingw64-bzip2"
+sed -n '1,/^\*\/$/p' "$system/include/zlib.h" > "$folder/licenses/mingw64-zlib/zlib.h.txt"
+{ head -n 3 "$list"; tail -n +4 "$list" | sort -u; } > "$list.new"
+mv "$list.new" "$list"
 printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > "$folder/qt.conf"
 setup="/out/Devisio-Setup-$version.exe"
 rm -f /out/Devisio-Setup-*.exe

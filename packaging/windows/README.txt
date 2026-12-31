@@ -14,4 +14,4 @@ Remove it: end Devisio and delete this folder, %APPDATA%\devisio and %LOCALAPPDA
 If something does not work, %LOCALAPPDATA%\devisio\runtime\devisio.log tells more. It holds the last start only.
 
 Devisio is free software under the AGPL-3.0, see LICENSE. The source is at https://github.com/accola88/Devisio.
-Qt is used under the LGPL-3.0, https://www.qt.io.
+Qt is used under the LGPL-3.0, https://www.qt.io. The folder "licenses" lists all libraries with their licences and source.

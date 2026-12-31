@@ -138,6 +138,9 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 
 ### Linux
 
+The [newest release](https://github.com/accola88/Devisio/releases/latest) has the program as a single file, for a Qt about as new as
+that of Arch Linux. The way below also adds it to the application menu.
+
 You need Rust, Qt 6 (base and declarative) and layer-shell-qt. On Arch Linux:
 
 ```sh
@@ -169,19 +172,17 @@ With gamescope, `devisio run` comes first in the launch options: `devisio run --
 
 ### Windows
 
-The version for Windows is early. In its first test with the real game it slowed the game down and minimised it. The causes found
-are fixed, but so far that is only checked under Wine, with a stand-in for the game. There is no download yet, so you build it
-yourself on Linux with Docker:
+Download `Devisio-Setup-….exe` from the [newest release](https://github.com/accola88/Devisio/releases/latest), or the zip file with
+a folder to unpack.
 
-```sh
-./packaging/windows/build.sh   # makes an installer and a zip file in target/windows
-```
+This version is early. In its first test with the real game it slowed the game down and minimised it. The causes found are fixed,
+but so far that is only checked under Wine, with a stand-in for the game.
 
 - Set the game to "Windowed Fullscreen". No other window can lie above exclusive fullscreen.
 - Windows warns about an unknown publisher, since the program is not signed.
 - The installer needs no administrator, updates an older version, and leaves your settings when you remove Devisio.
 
-[More about Windows](docs/WINDOWS.md), and what is not proven yet.
+[More about Windows](docs/WINDOWS.md): how to build it, and what is not proven yet.
 
 ### Updates
 
