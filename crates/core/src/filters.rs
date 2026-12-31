@@ -848,7 +848,7 @@ fn is_explicit(filter: &StatFilter) -> bool {
 }
 
 /// Whether the modifier makes the item special at any tier, so that a search without it finds much worse items.
-fn makes_special(filter: &StatFilter, item: &Item) -> bool {
+pub(crate) fn makes_special(filter: &StatFilter, item: &Item) -> bool {
     let is_unique = item.rarity == Some(Rarity::Unique);
     match filter.tag {
         _ if filter.hidden || filter.not => false,

@@ -108,6 +108,14 @@ Rectangle {
             size: 13.5
             text: Texts.t("similar")
         }
+        Caption {
+            Layout.fillWidth: true
+            visible: text !== ""
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            size: 13.5
+            text: win.results?.without.length ? Texts.t("without", win.results.without.join(", ")) : ""
+        }
         RowLayout {
             visible: win.trend !== null
             Caption { text: Texts.change(win.trend?.change ?? 0) + "  " + Texts.t("since", Texts.age((win.trend?.hours ?? 0) * 3600)); color: Theme.trend(win.trend?.change ?? 0); size: 14 }

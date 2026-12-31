@@ -8,6 +8,7 @@ use crate::item::{Generation, Item, Rarity};
 use crate::trade::{browser_url, query, Listing, Listings, Search, Sellers, TradeClient, TradeError};
 use crate::wants::wanted;
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
 use std::collections::VecDeque;
 
 const LISTINGS: usize = 20;
@@ -54,6 +55,8 @@ const CLOSE: f64 = 2.0;
 const SOLD_WITHIN: [f64; 2] = [2.0, 3.0];
 /// Each step costs a request.
 const STEPS: usize = 4;
+/// So often a search that the site finds too complex gets simpler. Each time costs a request.
+const SIMPLER: usize = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilterEdit {
@@ -122,6 +125,8 @@ pub struct Results {
     /// The filters that were used instead, when those of the item found too many.
     #[serde(skip)]
     pub narrowed: Option<Vec<StatFilter>>,
+    /// Modifiers that the search is without, since the trade site allows only so many at once.
+    pub without: Vec<String>,
     /// Only offers up to a price were searched, so they do not tell what the item is worth.
     pub limit: Option<Price>,
     pub listings: Vec<ListingView>,
@@ -344,8 +349,69 @@ fn narrow(
     Ok(is_changed.then_some(used))
 }
 
-/// Searches the trade site and works out what the item is worth.
+/// Turns off what a search can do without best: first all that changes nothing, then the least important modifier, whose text
+/// it returns. `None` when nothing is left to turn off.
+fn simpler(filters: &[StatFilter], item: &Item, search: &Search) -> Option<(Vec<StatFilter>, Option<String>)> {
+    let mut fewer = filters.to_vec();
+    let is_on = |filters: &[StatFilter], refs: &str| filters.iter().any(|f| f.enabled && f.refs == refs);
+    let has_both = is_on(filters, "Physical DPS: #") && is_on(filters, "Elemental DPS: #");
+    // Every item of the base has its implicit modifiers, and the damage per second is at least that of its parts
+    let is_needless = |f: &StatFilter| f.tag == "implicit" && !search.any_base && !item.corrupted || f.refs == "Total DPS: #" && has_both;
+    let needless: Vec<&mut StatFilter> = fewer.iter_mut().filter(|f| f.enabled && !f.not && is_needless(f)).collect();
+    if !needless.is_empty() {
+        needless.into_iter().for_each(|f| f.enabled = false);
+        return Some((fewer, None));
+    }
+    let weight = |f: &StatFilter| (filters::makes_special(f, item), f.tag == "pseudo", Reverse(f.tier.unwrap_or(0)));
+    let modifiers = fewer.iter_mut().filter(|f| f.enabled && !f.not && f.tag != "property");
+    let least = modifiers.min_by_key(|f| weight(f))?;
+    least.enabled = false;
+    let FilterView { text, value, .. } = filter_view(least);
+    let text = match value.filter(|_| text.matches('#').count() == 1) {
+        Some(value) => text.replace('#', &value.to_string()),
+        None => text,
+    };
+    Some((fewer, Some(text)))
+}
+
+/// Searches the trade site and works out what the item is worth. When the site finds the search too complex, it goes on
+/// without the least important modifiers.
 pub fn find(
+    client: &TradeClient,
+    league: &str,
+    item: &Item,
+    search: &Search,
+    filters: &[StatFilter],
+    fit: Fit,
+) -> Result<Results, TradeError> {
+    simplify(filters, item, search, |filters| find_with(client, league, item, search, filters, fit))
+}
+
+fn simplify(
+    filters: &[StatFilter],
+    item: &Item,
+    search: &Search,
+    find: impl Fn(&[StatFilter]) -> Result<Results, TradeError>,
+) -> Result<Results, TradeError> {
+    let (mut used, mut without) = (filters.to_vec(), Vec::new());
+    for tries in 0.. {
+        match find(&used) {
+            Err(e) if e.is_too_complex() && tries < SIMPLER => {
+                let Some((fewer, text)) = simpler(&used, item, search) else { return Err(e) };
+                used = fewer;
+                without.extend(text);
+            }
+            Ok(mut results) if tries > 0 => {
+                results.narrowed.get_or_insert(used);
+                return Ok(Results { without, ..results });
+            }
+            answer => return answer,
+        }
+    }
+    unreachable!("the last try returns")
+}
+
+fn find_with(
     client: &TradeClient,
     league: &str,
     item: &Item,
@@ -420,6 +486,7 @@ pub fn find(
         is_least: worth.is_some() && search.max_price.is_none() && item.rarity == Some(Rarity::Rare) && !found.is_exchange && found.total > BROAD,
         trend: None,
         limit: search.max_price.map(price),
+        without: Vec::new(),
         key: key(item, &body).filter(|_| search.max_price.is_none()),
         unpriced,
         similar,
@@ -615,6 +682,40 @@ mod tests {
         assert!(narrow(&filters, wanted(&filters, &item, None), |_| Err(TradeError::Site("down".into())), || true).is_err());
         // Without room for more it stays as it is
         assert!(narrow(&filters, wanted(&filters, &item, None), |_| Ok(9000), || false).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_search_that_is_too_complex_gets_simpler() {
+        let text = "Item Class: Two Hand Swords\nRarity: Rare\nA B\nRegalia Longsword\n--------\nPhysical Damage: 80-166\n\
+            Lightning Damage: 5-101\nCritical Hit Chance: 6.00%\nAttacks per Second: 1.25\n--------\nItem Level: 80\n--------\n\
+            { Prefix Modifier \"A\" (Tier: 6) }\n+101(85-123) to Accuracy Rating\n\
+            { Suffix Modifier \"of B\" (Tier: 5) }\n20(20-24)% increased Critical Hit Chance\n\
+            { Suffix Modifier \"of C\" (Tier: 3) }\nLeeches 7.3(7-7.9)% of Physical Damage as Life\n\
+            { Suffix Modifier \"of D\" (Tier: 3) }\nGrants 3 Life per Enemy Hit\n";
+        let item = crate::parser::parse(text, &crate::lists::TradeLists::default()).unwrap();
+        let mut filters = filters::stat_filters(&item, 10.0, true);
+        filters.iter_mut().filter(|f| f.tag != "rune" && f.refs != "Attacks per Second: #").for_each(|f| f.enabled = true);
+        let on = |filters: &[StatFilter]| filters.iter().filter(|f| f.enabled).count();
+        let all = on(&filters);
+        let search = Search::for_item(&item);
+        let answer = |narrowed| Results {
+            league: String::new(), total: 5, url: String::new(), is_goods: false, quick: None, fair: None, high: None, stack: None,
+            reliability: "none", sold_for: None, is_least: false, sellers: 0, left_out: 0, unpriced: 0, key: None, similar: false,
+            narrowed, without: Vec::new(), limit: None, listings: Vec::new(), trend: None,
+        };
+        let complex = || TradeError::Refused("Query is too complex. Please reduce the amount of filters used.".into());
+        let within = |most: usize| simplify(&filters, &item, &search, |used| if on(used) > most { Err(complex()) } else { Ok(answer(None)) });
+        let same = within(all).unwrap();
+        assert!(same.narrowed.is_none() && same.without.is_empty());
+        // What says nothing goes first, then the worst tier, and what makes the price stays
+        let first = within(all - 1).unwrap();
+        assert!(first.without.is_empty() && on(first.narrowed.as_deref().unwrap()) < all, "{:?}", first.without);
+        let less = within(on(first.narrowed.as_deref().unwrap()) - 1).unwrap();
+        assert_eq!(less.without, ["+101 to Accuracy Rating"]);
+        assert!(less.narrowed.unwrap().iter().any(|f| f.enabled && f.refs == "#% increased Critical Hit Chance"));
+        assert!(within(0).is_err(), "it does not try forever");
+        let other = simplify(&filters, &item, &search, |_| Err(TradeError::Limited(9)));
+        assert!(matches!(other, Err(TradeError::Limited(9))));
     }
 
     #[test]

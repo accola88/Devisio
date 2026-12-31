@@ -63,6 +63,13 @@ pub enum TradeError {
     Network(String),
 }
 
+impl TradeError {
+    /// The search has more filters than the site allows without an account.
+    pub fn is_too_complex(&self) -> bool {
+        matches!(self, Self::Refused(why) if why.contains("too complex"))
+    }
+}
+
 type Result<T> = std::result::Result<T, TradeError>;
 
 /// Which sellers a search includes.

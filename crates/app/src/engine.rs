@@ -71,6 +71,9 @@ const LISTS_AGE: Duration = Duration::from_secs(24 * 3600);
 const TICK: Duration = Duration::from_secs(60);
 /// Between two tries to load what the server refuses.
 const LONGEST_PAUSE: Duration = Duration::from_secs(6 * 3600);
+/// Up to so many seconds a price check waits for the trade site and then goes on by itself.
+const PATIENCE: u64 = 300;
+const MOST_TRIES: usize = 3;
 /// So long after its last use Devisio still loads new prices.
 const INTEREST: Duration = Duration::from_secs(20 * 60);
 /// The leagues are asked for again after so many seconds.
@@ -442,7 +445,8 @@ pub enum Message {
     /// The leagues and when the site named them.
     Leagues(Vec<String>, u64),
     Command(String),
-    Answer { number: u64, answer: Result<Box<Results>, TradeError> },
+    /// `again` when the search goes on by itself after a limit of the trade site.
+    Answer { number: u64, answer: Result<Box<Results>, TradeError>, again: bool },
     Advised { number: u64, answer: Result<Box<Advised>, AiError> },
     Valued { number: u64, index: usize, answer: Result<Box<Results>, TradeError> },
     WatchAnswer { key: String, price: Option<f64>, is_rough: bool, problem: Option<String> },
@@ -826,7 +830,10 @@ impl Engine {
                 }
                 (self.emit)(Event::Command { command });
             }
-            Message::Answer { number, answer } if self.is_newest(number) => self.answer(answer),
+            Message::Answer { number, answer: Err(TradeError::Limited(seconds)), again: true } if self.is_newest(number) => {
+                (self.emit)(Event::SearchFailed { problem: "limited_again", detail: seconds.to_string() });
+            }
+            Message::Answer { number, answer, .. } if self.is_newest(number) => self.answer(answer),
             Message::Advised { number, answer } if self.is_newest(number) => self.advised(answer),
             Message::Valued { number, index, answer } if self.is_newest(number) => self.valued(index, answer),
             Message::Answer { .. } | Message::Advised { .. } | Message::Valued { .. } => {}
@@ -1832,12 +1839,26 @@ impl Engine {
         let (number, league) = (self.next_number(), self.league());
         let (client, messages) = (self.client.clone(), self.messages.clone());
         let fit = if is_suggested && self.config.select_valuable { Fit::Both } else { Fit::Wider };
+        let (newest, emit) = (self.newest.clone(), self.emit.clone());
         let work = move || {
-            let answer = guarded(|| {
-                let league = known_league(league, &client, &messages)?;
-                find(&client, &league, &item, &search, &filters, fit).map(Box::new)
-            });
-            let _ = messages.send(Message::Answer { number, answer });
+            for tries in 0.. {
+                let answer = guarded(|| {
+                    let league = known_league(league.clone(), &client, &messages)?;
+                    find(&client, &league, &item, &search, &filters, fit).map(Box::new)
+                });
+                let wait = match answer {
+                    Err(TradeError::Limited(seconds)) if tries < MOST_TRIES && seconds <= PATIENCE => Some(seconds + 1),
+                    _ => None,
+                };
+                let _ = messages.send(Message::Answer { number, answer, again: wait.is_some() });
+                let Some(seconds) = wait else { break };
+                std::thread::sleep(Duration::from_secs(seconds));
+                // The user looks at something else by now
+                if newest.load(Ordering::Relaxed) != number {
+                    break;
+                }
+                emit(Event::Searching);
+            }
         };
         std::thread::Builder::new().name("search".into()).spawn(work).expect("the system can start a thread");
     }

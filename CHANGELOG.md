@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- A price check no longer fails when the trade site finds the search too complex, as with the exact search for a weapon with many
+  modifiers. Devisio then goes on without what matters least, and tells below the price what it left out.
+- After a limit of the trade site a price check goes on by itself as soon as the site allows it. Before, the item stayed without a
+  price until you searched again.
+
 ## 0.1.1 (2026-12-31)
 
 - There is an early version for Windows to test, as an installer or as a folder to unpack. Its windows leave
