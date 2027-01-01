@@ -14,7 +14,7 @@ fn use_everything(text: &str, lists: &TradeLists) -> bool {
     (0..2).filter_map(|step| widen(&filters, step)).for_each(|wider| drop(query(&item, &Search::for_item(&item), &wider)));
     craft(&item);
     danger(&item, &Default::default());
-    compare(&filters, &[]);
+    compare(&item, &Default::default());
     let known = advice::Known { league: "L".into(), language: "de".into(), divine: None, normal: None };
     assert!(!advice::question(&item, &filters, &known).is_empty());
     for range in filters.iter().filter_map(|f| f.range.as_ref()) {

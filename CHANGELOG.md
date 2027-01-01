@@ -5,7 +5,21 @@
 - A price check no longer fails when the trade site finds the search too complex, as with the exact search for a weapon with many
   modifiers. Devisio then goes on without what matters least, and tells below the price what it left out.
 - After a limit of the trade site a price check goes on by itself as soon as the site allows it. Before, the item stayed without a
-  price until you searched again.
+  price until you searched again. Once you close the window or switch Devisio off, it no longer searches.
+- After a change of the league the open price window searches again. Before, the price of the old league stayed there, and could
+  be noted for the new one.
+- The comparison with the item you wear counts what both the base and the modifiers give, lists what the new item lacks, and
+  compares uniques with rare items the right way.
+- The values of uniques, such as their armour, count in the overview of an item. The roll of modifiers where less is better no
+  longer stands the wrong way round.
+- On X11 and on GNOME without gamescope a click or the wheel in the price window no longer closes it.
+- Two starts at the same moment, or a start right after the end, leave exactly one Devisio running.
+- The time of a session and the open map are kept when the computer shuts down or Devisio ends without a word.
+- A start without a network recovers by itself also while the log of the game is busy, and the lists of the trade site are renewed
+  while Devisio runs for days.
+- Large prices have a separator for thousands, and number fields show the decimal sign of your language.
+- On Windows the arrow keys and fine wheels work in the game, and Claude Code from npm is found. The installer and the uninstaller
+  ask you to close a Devisio that still runs, such as the server for AI programs, instead of leaving half a program behind.
 
 ## 0.1.1 (2026-12-31)
 

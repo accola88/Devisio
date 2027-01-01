@@ -57,9 +57,14 @@ pub fn widen(stats: &[StatFilter], step: usize) -> Option<Vec<StatFilter>> {
     let mut wider = stats.to_vec();
     let mut is_wider = false;
     for range in wider.iter_mut().filter(|s| s.enabled && !s.not).filter_map(|s| s.range.as_mut()) {
-        if let Some(min) = range.min.filter(|min| *min > 0.0) {
-            let lower = min * 0.8;
+        // Where less is better there is only a highest value, and the lowest one can be below zero
+        if let Some(min) = range.min.filter(|min| *min != 0.0) {
+            let lower = min - min.abs() * 0.2;
             range.min = Some(if range.dp { lower } else { lower.floor() });
+            is_wider = true;
+        } else if let Some(max) = range.max.filter(|max| *max != 0.0 && range.min.is_none()) {
+            let higher = max + max.abs() * 0.2;
+            range.max = Some(if range.dp { higher } else { higher.ceil() });
             is_wider = true;
         }
     }
@@ -251,9 +256,18 @@ fn decimals(value: f64, dp: Option<i32>) -> i32 {
 }
 
 fn percent_of(value: f64, delta: f64, percent: f64, up: bool, dp: Option<i32>) -> f64 {
-    let rounding = 10f64.powi(decimals(value, dp));
-    let result = (value + delta * percent / 100.0 + f64::EPSILON) * rounding;
-    (if up { result.ceil() } else { result.floor() }) / rounding
+    let result = value + delta * percent / 100.0;
+    // Without the small part, a whole number that is not exact would go one step too far
+    match decimals(value, dp) {
+        0 if up => (result - 1e-9).ceil() + 0.0,
+        0 => (result + 1e-9).floor(),
+        // A time such as 0.6 is rounded, so one step more keeps the item itself within its bounds
+        places => {
+            let rounding = 10f64.powi(places);
+            let result = (result + f64::EPSILON) * rounding;
+            (if up { result.ceil() } else { result.floor() }) / rounding
+        }
+    }
 }
 
 fn round_roll(value: f64, dp: Option<i32>) -> f64 {
@@ -1233,6 +1247,14 @@ mod tests {
         let filters = stat_filters(&parse(&text, &TradeLists::default()).unwrap(), 10.0, true);
         ["increased Physical Damage", "to Critical Damage", "increased Attack Speed", "Runic Ward", "Guard for"]
             .map(|part| filters.iter().find(|f| f.refs.contains(part)).unwrap_or_else(|| panic!("no {part}")).enabled)
+    }
+
+    #[test]
+    fn whole_bounds_stay_whole() {
+        assert_eq!((percent_of(1.0, 1.0, 0.0, true, None), percent_of(-1.0, 1.0, 0.0, true, None)), (1.0, -1.0));
+        assert_eq!((percent_of(1.0, 1.0, 0.0, false, None), percent_of(10.0, 10.0, -10.0, false, None)), (1.0, 9.0));
+        assert_eq!((percent_of(57.0, 57.0, -10.0, false, None), percent_of(57.0, 57.0, 10.0, true, None)), (51.0, 63.0));
+        assert_eq!(percent_of(1.15, 1.15, 0.0, false, Some(2)), 1.15);
     }
 
     #[test]

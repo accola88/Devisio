@@ -12,6 +12,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+fn hash_of(id: &str) -> u64 {
+    let mut hash = DefaultHasher::new();
+    id.hash(&mut hash);
+    hash.finish()
+}
+
 const DAY: f64 = 24.0 * 3600.0;
 /// After so long what was learned counts half.
 const HALF_LIFE: f64 = 45.0 * DAY;
@@ -92,9 +98,7 @@ impl Learned {
     }
 
     fn remember(&mut self, id: &str) -> bool {
-        let mut hash = DefaultHasher::new();
-        id.hash(&mut hash);
-        let id = hash.finish();
+        let id = hash_of(id);
         let (known, order) = &mut self.seen;
         if !known.insert(id) {
             return false;
@@ -130,13 +134,15 @@ impl Learned {
         let mut fresh: Vec<(&Listing, f64)> = Vec::new();
         for offer in offers.iter().filter(|o| !o.mine && !o.traits.is_empty()) {
             let Some(price) = offer.exalted.filter(|p| *p > 0.0 && p.is_finite()) else { continue };
-            if self.remember(&offer.id) {
+            if !self.seen.0.contains(&hash_of(&offer.id)) {
                 fresh.push((offer, price.ln()));
             }
         }
+        // Too few tell nothing now, and can still count with others later
         if fresh.len() < 2 * FEWEST_EACH {
             return;
         }
+        fresh.retain(|(offer, _)| self.remember(&offer.id));
         let mean = |prices: &[f64]| prices.iter().sum::<f64>() / prices.len() as f64;
         let all: BTreeMap<u64, ()> = fresh.iter().flat_map(|(o, _)| &o.traits).map(|t| (t.stat, ())).collect();
         let types = &mut self.league(league, now).types;
@@ -237,6 +243,17 @@ mod tests {
         let offers: Vec<Listing> = (0..20).map(|n| offer(&n.to_string(), if n < 10 { 20.0 } else { 10.0 }, &[("base", true), ("a", true)][..if n < 10 { 2 } else { 1 }])).collect();
         (0..50).for_each(|_| learned.learn("L", "Ring", &offers, 0.0));
         assert_eq!(learned.rank("L", "Ring", &[stat("a")], None), None);
+    }
+
+    #[test]
+    fn offers_of_small_searches_count_together_with_others() {
+        let offers: Vec<Listing> = (0..20).map(|n| offer(&n.to_string(), if n < 10 { 20.0 } else { 10.0 }, &[("base", true), ("a", true)][..if n < 10 { 2 } else { 1 }])).collect();
+        let (mut all, mut learned) = (Learned::default(), Learned::default());
+        all.learn("L", "Ring", &offers, 0.0);
+        offers.iter().for_each(|one| learned.learn("L", "Ring", std::slice::from_ref(one), 0.0));
+        learned.learn("L", "Ring", &offers, 0.0);
+        let evidence = |learned: &Learned| learned.leagues["L"].types["Ring"][&stat("a")].evidence;
+        assert_eq!(evidence(&learned), evidence(&all));
     }
 
     #[test]

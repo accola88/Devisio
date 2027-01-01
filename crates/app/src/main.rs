@@ -81,7 +81,7 @@ fn main() {
         std::process::exit(if is_help { 0 } else { 2 });
     }
     // Before the log, whose file belongs to the running program
-    if instance::send(command.as_deref().unwrap_or("settings")) {
+    if !instance::become_the_only_one(command.as_deref().unwrap_or("settings")) {
         return;
     }
     log("info", true);

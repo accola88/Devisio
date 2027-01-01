@@ -1,7 +1,7 @@
 //! The game window, and everything that happens while it exists.
 
 use super::link::Command;
-use super::logic::{file_name, is_modifier, virtual_key, Released};
+use super::logic::{file_name, is_modifier, virtual_key, Notches, Released};
 use super::win32::{self, Helper, Input, Window};
 use crate::typing::{is_over_stash, Key, Tap};
 use crate::{Action, Chord, Copied, GameEvent, Touch, Typing, Watch};
@@ -37,6 +37,7 @@ pub struct Game {
     /// Windows sends the raw input now.
     is_listening: bool,
     released: Option<Released>,
+    notches: Notches,
 }
 
 impl Game {
@@ -56,6 +57,7 @@ impl Game {
             wheel: false,
             is_listening: false,
             released: None,
+            notches: Notches::default(),
         })
     }
 
@@ -97,7 +99,7 @@ impl Game {
                     }
                 }
                 Ok(Command::Type(typing)) => {
-                    let is_typed = self.type_text(&typing);
+                    let is_typed = self.type_text(&typing, hotkeys);
                     on_event(GameEvent::Typed(is_typed));
                 }
                 Ok(Command::Watch(what)) => self.watching = what,
@@ -167,7 +169,8 @@ impl Game {
                 }
                 if [win32::LEFT, win32::RIGHT].contains(&code) { Touch::Arrow } else { Touch::Key }
             }
-            Some(Input::Wheel { is_up }) => {
+            Some(Input::Wheel { turned }) => {
+                let Some(is_up) = self.notches.turn(turned) else { return };
                 let (at, size) = place();
                 let with_ctrl = win32::is_down(win32::LEFT_CTRL) || win32::is_down(win32::RIGHT_CTRL);
                 self.turn_page(is_up);
@@ -304,13 +307,19 @@ impl Game {
 
     /// Types a text into the game. False when the game is not in front or the clipboard did not take the text, and then
     /// nothing is sent.
-    fn type_text(&mut self, typing: &Typing) -> bool {
+    fn type_text(&mut self, typing: &Typing, hotkeys: &[(Action, Chord)]) -> bool {
         let Some(plan) = typing.plan().filter(|_| self.is_in_front()) else { return false };
         if !win32::set_clipboard(&self.helper, &plan.text) {
             return false;
         }
         let change = win32::clipboard_change();
-        let held = win32::SHIFT_AND_ALT.into_iter().chain([win32::LEFT_CTRL, win32::RIGHT_CTRL]).filter(|&key| win32::is_down(key));
+        // A hotkey that is still held would repeat and write its letter into the chat
+        let hotkey = hotkeys.iter().filter_map(|(_, chord)| virtual_key(&chord.key)).find(|&key| win32::is_down(key));
+        if let Some(key) = hotkey {
+            self.listen(true);
+            self.released = Some(Released { key, repeats_by: Instant::now() + FIRST_REPEAT });
+        }
+        let held = win32::SHIFT_AND_ALT.into_iter().chain([win32::LEFT_CTRL, win32::RIGHT_CTRL]).filter(|&key| win32::is_down(key)).chain(hotkey);
         win32::send_keys(self.window, &held.map(|key| (key, false)).collect::<Vec<_>>());
         for tap in plan.paste {
             self.tap(tap);

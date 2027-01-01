@@ -24,6 +24,7 @@ const WEALTH: &str = "wealth.json";
 const SALES: &str = "sales.json";
 const SESSION_TIMES: &str = "sessions.ndjson";
 const STRATEGY: &str = "strategy.json";
+const UNFINISHED: &str = "unfinished.json";
 /// Marks the entry that takes another one back.
 const UNDONE: &str = "↶ ";
 /// When the game was closed for so long, a new session starts with it. A crash or an update takes less.
@@ -92,10 +93,19 @@ pub struct Gear {
 }
 
 /// The time of a session that is over.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Ended {
     session: u64,
     times: Times,
+}
+
+/// What is not over yet, kept in case that Devisio ends without a word, as with the end of the desktop session.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Unfinished {
+    run: Option<Run>,
+    visit: Option<Visit>,
+    times: Option<Ended>,
 }
 
 /// What the items for sale are worth now, in Exalted Orbs.
@@ -303,6 +313,8 @@ pub struct Journal {
     closed: Option<Instant>,
     /// When the last new line of the log came.
     heard: Option<Instant>,
+    /// What the file about it has.
+    unfinished: Unfinished,
 }
 
 impl Journal {
@@ -327,6 +339,7 @@ impl Journal {
             opened: None,
             closed: None,
             heard: None,
+            unfinished: store.load(UNFINISHED),
             store,
         }
     }
@@ -506,10 +519,46 @@ impl Journal {
         self.end_run(run);
         self.end_visit(visit);
         self.end_times();
+        self.keep_open();
+    }
+
+    /// Writes down what only the memory knows.
+    pub fn keep_open(&mut self) {
+        let since = self.heard.map_or(0, |at| at.elapsed().as_secs());
+        let (mut tracker, mut arena) = (self.tracker.clone(), self.arena.clone());
+        tracker.stop(since);
+        arena.stop(since);
+        let run = tracker.finish().map(|run| Run { session: self.session, strategy: self.strategy.clone(), ..run });
+        let times = Some(Ended { session: self.session, times: self.clock.times(Instant::now()) });
+        let unfinished = Unfinished { run, visit: arena.finish(), times: times.filter(|t| t.session > 0 && t.times.total() > 0) };
+        if unfinished != self.unfinished {
+            Self::keep(self.store.save_small(UNFINISHED, &unfinished));
+            self.unfinished = unfinished;
+        }
+    }
+
+    /// Takes over what the last run of Devisio could not finish.
+    pub fn recover(&mut self) {
+        let Unfinished { run, visit, times } = self.unfinished.clone();
+        if let Some(run) = run.filter(|run| !self.runs.iter().any(|r| (r.started, &r.area) == (run.started, &run.area))) {
+            Self::keep(self.store.append(RUNS, &run));
+            self.runs.push(run);
+        }
+        self.end_visit(visit.filter(|visit| !self.visits.iter().any(|v| (v.started, &v.area) == (visit.started, &visit.area))));
+        if let Some(ended) = times.filter(|times| !self.ended.iter().any(|e| e.session == times.session)) {
+            let has_more = self.runs.iter().any(|r| r.session == ended.session) || self.loot.iter().any(|l| l.session == ended.session);
+            if has_more || ended.times.total() >= SHORTEST_SESSION {
+                Self::keep(self.store.append(SESSION_TIMES, &ended));
+                self.ended.push(ended);
+            }
+        }
+        self.keep_open();
     }
 
     /// The next session starts at once while the game is open. Returns the one that is over, if it had anything to show.
     pub fn end_session(&mut self) -> Option<u64> {
+        // The log told nothing since the map began
+        self.tracker.stop(self.heard.map_or(0, |at| at.elapsed().as_secs()));
         let run = self.tracker.finish();
         self.end_run(run);
         let over = self.end_times();
@@ -665,6 +714,41 @@ mod tests {
 
     fn wealth(journal: &Journal) -> WealthView<'_> {
         journal.wealth.view("Standard", |_| Some(300.0), Others::default(), 0, now())
+    }
+
+    #[test]
+    fn goes_on_after_an_end_without_a_word() {
+        let folder = std::env::temp_dir().join(format!("devisio-unfinished-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let open = || Journal::new(Store::new(folder.clone()));
+        let area = |minute: u32, id: &str, seed: u32| {
+            format!("2026/12/27 22:{minute:02}:00 1 2caa061b [DEBUG Client 328] Generating level 80 area \"{id}\" with seed {seed}")
+        };
+        let mut journal = open();
+        journal.recover();
+        journal.game_opened();
+        journal.read_log(&[area(0, "MapSavannah", 5), area(6, "HideoutShoreline", 1)], true);
+        journal.keep_open();
+        assert!(journal.runs.is_empty());
+        // The computer went off
+        drop(journal);
+        let mut next = open();
+        next.recover();
+        assert_eq!(next.runs.iter().map(|r| (r.area.as_str(), r.seconds)).collect::<Vec<_>>(), [("MapSavannah", 360)]);
+        // And only once
+        drop(next);
+        let mut last = open();
+        last.recover();
+        assert_eq!(last.runs.len(), 1);
+        // A proper end leaves nothing over
+        last.read_log(&[area(10, "MapCrypt", 6), area(15, "HideoutShoreline", 1)], true);
+        last.keep_open();
+        last.close();
+        let mut again = open();
+        assert_eq!(again.unfinished, Unfinished::default());
+        again.recover();
+        assert_eq!(again.runs.len(), 2);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

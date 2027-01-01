@@ -450,15 +450,7 @@ impl Config {
 
     /// Writes a new file and then renames it, so a crash never leaves half a file.
     pub fn save(&self, folder: &std::path::Path) -> Result<(), ConfigError> {
-        let path = folder.join("config.json");
-        let part = folder.join("config.json.part");
-        let text = serde_json::to_string_pretty(self).expect("the settings are plain data");
-        let write = || {
-            crate::store::private_folder(folder)?;
-            std::fs::write(&part, text)?;
-            std::fs::rename(&part, &path)
-        };
-        write().map_err(|e| ConfigError::File(path.clone(), e))
+        crate::store::Store::new(folder.to_owned()).save("config.json", self).map_err(|e| ConfigError::File(folder.join("config.json"), e))
     }
 }
 

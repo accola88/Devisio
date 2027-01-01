@@ -733,7 +733,9 @@ impl TradeClient {
     pub fn leagues(&self) -> Result<Vec<String>> {
         let answer = self.request(Policy::Data, "data/leagues", None)?;
         let leagues = answer["result"].as_array().into_iter().flatten();
-        Ok(leagues.filter(|l| l["realm"] == "poe2").filter_map(|l| l["id"].as_str().map(str::to_owned)).collect())
+        let leagues: Vec<String> = leagues.filter(|l| l["realm"] == "poe2").filter_map(|l| l["id"].as_str().map(str::to_owned)).collect();
+        // It happens during maintenance, and must not take the place of a good list
+        if leagues.is_empty() { Err(TradeError::Site("no leagues".into())) } else { Ok(leagues) }
     }
 
     pub fn lists(&self) -> Result<TradeLists> {

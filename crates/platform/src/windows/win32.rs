@@ -51,7 +51,8 @@ const LONGEST_TEXT: usize = 1 << 19;
 /// What the raw input tells, as far as Devisio looks at it.
 pub enum Input {
     Key { code: u16, is_down: bool },
-    Wheel { is_up: bool },
+    /// How far it turned, where `NOTCH` is one step of a usual wheel. Above 0 for up.
+    Wheel { turned: i32 },
     Click,
 }
 
@@ -255,8 +256,8 @@ pub fn send_keys(game: HWND, keys: &[(u16, bool)]) -> bool {
         // SAFETY: takes any value
         let scan = unsafe { MapVirtualKeyExW(u32::from(key), MAPVK_VK_TO_VSC, layout) } as u16;
         let mut flags = if is_down { 0 } else { KEYEVENTF_KEYUP };
-        // Right Ctrl, right Alt and the block above the arrows share their scan codes with other keys
-        if matches!(key, VK_RCONTROL | VK_RMENU | 0x21..=0x24 | 0x2d | 0x2e) {
+        // Right Ctrl, right Alt, the arrows and the block above them share their scan codes with other keys
+        if matches!(key, VK_RCONTROL | VK_RMENU | 0x21..=0x28 | 0x2d | 0x2e) {
             flags |= KEYEVENTF_EXTENDEDKEY;
         }
         let key = KEYBDINPUT { wVk: key, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: OWN as usize };
@@ -350,7 +351,7 @@ pub fn read_input(message: &MSG) -> Option<Input> {
             // SAFETY: as above. For the wheel this is the way it turned
             let turned = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonData } as i16;
             if flags & WHEEL != 0 {
-                return Some(Input::Wheel { is_up: turned > 0 });
+                return Some(Input::Wheel { turned: i32::from(turned) });
             }
             is_click(flags).then_some(Input::Click)
         }
@@ -371,6 +372,16 @@ impl Clipboard {
     fn open(helper: &Helper) -> Option<Self> {
         // SAFETY: the window of `helper` exists as long as it does
         (unsafe { OpenClipboard(helper.0) } != 0).then_some(Self)
+    }
+
+    /// Tries again while another program has it open, which takes only a moment.
+    fn open_soon(helper: &Helper) -> Option<Self> {
+        (0..20).find_map(|tries| {
+            if tries > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Self::open(helper)
+        })
     }
 }
 
@@ -405,7 +416,7 @@ pub fn clipboard_text(helper: &Helper) -> Option<String> {
 
 pub fn set_clipboard(helper: &Helper, text: &str) -> bool {
     let units = wide(text);
-    let Some(_open) = Clipboard::open(helper) else { return false };
+    let Some(_open) = Clipboard::open_soon(helper) else { return false };
     // SAFETY: the clipboard is open
     if unsafe { EmptyClipboard() } == 0 {
         return false;

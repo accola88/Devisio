@@ -292,6 +292,10 @@ impl Game {
                     Event::SelectionRequest(request) => self.offer(&request)?,
                     Event::SelectionClear(_) => self.offered = None,
                     Event::XinputRawButtonPress(button) => {
+                        // The user works with a window of Devisio, while the game keeps the keyboard
+                        if !self.is_under_cursor()? {
+                            continue;
+                        }
                         // From the fourth on they are the directions of the wheel
                         if matches!(button.detail, 4 | 5) {
                             self.turn_page(button.detail == 4)?;
@@ -537,6 +541,19 @@ impl Game {
             window = self.conn.query_tree(window)?.reply()?.parent;
         }
         Ok(false)
+    }
+
+    /// Whether the mouse is over the game and not over another window in front of it. In gamescope there is nothing else.
+    fn is_under_cursor(&self) -> Result<bool> {
+        if self.in_gamescope() {
+            return Ok(true);
+        }
+        let mut window = self.root;
+        // The game can lie in a frame of the desktop
+        while window != x11rb::NONE && window != self.window {
+            window = self.conn.query_pointer(window)?.reply()?.child;
+        }
+        Ok(window == self.window)
     }
 
     fn cursor(&self) -> Result<((f64, f64), (u16, u16))> {

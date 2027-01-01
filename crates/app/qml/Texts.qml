@@ -49,7 +49,7 @@ QtObject {
     }
 
     function price(value: var): string {
-        return value ? number(coins(value)[0]) + " " + coins(value)[1] : "–";
+        return value ? amount(coins(value)[0]) + " " + coins(value)[1] : "–";
     }
 
     /// The same worth in the other currencies, as `{ kind, amount }`, with the most precious one first.
@@ -97,7 +97,7 @@ QtObject {
 
     /// What most items like it were sold for, in the coin of the price, so that all three can be compared.
     function range(results: var): string {
-        const [whole, coin] = coins(results.fair), [low, high] = results.sold_for.map(p => number(p.exalted / results.fair.exalted * whole));
+        const [whole, coin] = coins(results.fair), [low, high] = results.sold_for.map(p => amount(p.exalted / results.fair.exalted * whole));
         return t("sold_for", [low, high + " " + coin]);
     }
 
@@ -106,7 +106,7 @@ QtObject {
         if (!worth?.price)
             return worth ? "?" : "";
         const [whole, coin] = coins(worth.with), less = worth.price.exalted / worth.with.exalted * whole;
-        return less <= 0 ? "+0" : (worth.is_sure ? "+" : "≈ +") + number(less) + " " + coin;
+        return less <= 0 ? "+0" : (worth.is_sure ? "+" : "≈ +") + amount(less) + " " + coin;
     }
 
     /// What the item would cost without a modifier, and how much that matters.
@@ -117,7 +117,7 @@ QtObject {
             return t("value_unknown");
         // In the coin of the whole price, so that both can be compared, unless that leaves next to nothing
         const [whole, coin] = coins(worth.with), left = worth.without.exalted / worth.with.exalted * whole;
-        const rest = left < 0.1 ? price(worth.without) : number(left) + " " + coin;
+        const rest = left < 0.1 ? price(worth.without) : amount(left) + " " + coin;
         const kind = worth.price.exalted <= 0 ? "value_none" : worth.price.exalted >= worth.with.exalted / 2 ? "value_much" : "value_less";
         return (worth.is_sure ? "" : "≈ ") + t(kind, [rest, price(worth.with)]);
     }

@@ -1,14 +1,16 @@
 //! Lets a second start control the program that already runs, for example from a shortcut of the desktop.
 
 use std::io::{Read, Write};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 #[cfg(unix)]
-use unix::{connect, listener};
+use unix::{connect, listener, path};
 #[cfg(windows)]
-use windows::{connect, listener};
+use windows::{connect, listener, path};
 
 /// The answer to whoever knows the word.
 const TAKEN: &[u8] = b"taken";
+/// After this long a start that does not answer is stuck.
+const SLOWEST_START: Duration = Duration::from_secs(15);
 pub const COMMANDS: &[&str] = &["settings", "toggle", "companion", "preview", "widgets", "quit"];
 
 #[cfg(unix)]
@@ -16,7 +18,7 @@ mod unix {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::PathBuf;
 
-    fn path() -> Option<PathBuf> {
+    pub fn path() -> Option<PathBuf> {
         // Without a private folder of the user, other users could send commands
         Some(devisio_platform::runtime_folder()?.join("devisio.sock"))
     }
@@ -42,7 +44,7 @@ mod windows {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    fn path() -> Option<PathBuf> {
+    pub fn path() -> Option<PathBuf> {
         Some(devisio_platform::runtime_folder()?.join("devisio.port"))
     }
 
@@ -94,6 +96,36 @@ pub fn send(command: &str) -> bool {
     #[cfg(windows)]
     devisio_platform::let_others_to_front();
     stream.write_all(command.as_bytes()).is_ok() && answers(stream)
+}
+
+/// Makes this the only running Devisio, or gives the command to the one that runs or just starts. False when that one took
+/// it. The command alone is not enough: until the interface is there, a start does not listen yet.
+pub fn become_the_only_one(command: &str) -> bool {
+    use std::sync::OnceLock;
+    /// Stays open until the program ends, and with it the lock.
+    static LOCK: OnceLock<std::fs::File> = OnceLock::new();
+    let file = devisio_platform::runtime_folder().and_then(|folder| std::fs::File::create(folder.join("devisio.lock")).ok());
+    let end = Instant::now() + SLOWEST_START;
+    loop {
+        if send(command) {
+            return false;
+        }
+        match file.as_ref().map(std::fs::File::try_lock) {
+            Some(Err(std::fs::TryLockError::WouldBlock)) if Instant::now() < end => std::thread::sleep(Duration::from_millis(100)),
+            _ => break,
+        }
+    }
+    if let Some(file) = file {
+        let _ = LOCK.set(file);
+    }
+    true
+}
+
+/// Other starts can no longer reach this one, and wait for its end instead.
+pub fn stop_listening() {
+    if let Some(path) = path() {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// Calls `on_command` for each command that another start sends.

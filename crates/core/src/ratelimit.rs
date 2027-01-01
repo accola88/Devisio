@@ -171,7 +171,7 @@ impl RateLimiter {
     }
 
     fn block(&mut self, now: u64, seconds: u64) {
-        let until = now.saturating_add(seconds.saturating_mul(1000));
+        let until = now.saturating_add(seconds.saturating_mul(1000).min(LONGEST_BLOCK));
         if until > self.blocked_until || self.blocked_at > now {
             (self.blocked_at, self.blocked_until) = (now, until);
         }
@@ -292,6 +292,13 @@ mod tests {
         assert_eq!(limiter.wait(now), Duration::from_secs(60));
         limiter.answered(now, |name| (name == "retry-after").then(|| "90".into()));
         assert_eq!(limiter.wait(now), Duration::from_secs(90));
+    }
+
+    #[test]
+    fn a_very_long_block_still_blocks() {
+        let mut limiter = RateLimiter::whole();
+        limiter.answered(NOW, |name| (name == "retry-after").then(|| "90000".into()));
+        assert_eq!(limiter.wait(NOW), Duration::from_millis(LONGEST_BLOCK));
     }
 
     #[test]

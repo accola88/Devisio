@@ -8,6 +8,16 @@ version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
 name="devisio-linux-$(uname -m)"
 out="$PWD/target/publish"
 
+# What gets published has to be the commit that gets the tag
+commit=$(git rev-parse HEAD)
+check() {
+    [ -z "$(git status --porcelain)" ] || stop "There are changes that are not committed."
+    [ "$(git rev-parse HEAD)" = "$commit" ] || stop "There is a new commit since the start."
+    git fetch -q origin main
+    [ "$commit" = "$(git rev-parse origin/main)" ] || stop "Push main first."
+}
+[ "${1:-}" = "--build" ] || check
+
 # Keeps the folders of whoever builds it out of the program
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$HOME=/build"
@@ -28,8 +38,6 @@ awk -v v="$version" '/^## /{ on = index($0, "## " v " ") == 1; next } on' CHANGE
 grep -q '^- ' "$notes" || stop "CHANGELOG.md tells nothing about version $version."
 [ "${1:-}" != "--build" ] || exit 0
 
-[ -z "$(git status --porcelain)" ] || stop "There are changes that are not committed."
-git fetch -q origin main
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || stop "Push main first."
 CARGO_TARGET_DIR="$out" cargo test --release --locked --workspace
-gh release create "v$version" "$out/$name" "$setup" "$folder.zip" --target "$(git rev-parse HEAD)" --title "Devisio $version" --notes-file "$notes"
+check
+gh release create "v$version" "$out/$name" "$setup" "$folder.zip" --target "$commit" --title "Devisio $version" --notes-file "$notes"

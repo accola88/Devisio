@@ -68,6 +68,8 @@ use std::time::{Duration, Instant};
 const LEARNED: &str = "learned.json";
 const KEEP_LEARNED: Duration = Duration::from_secs(120);
 const LISTS_AGE: Duration = Duration::from_secs(24 * 3600);
+/// How often to look whether the lists are too old.
+const LISTS_PAUSE: Duration = Duration::from_secs(3600);
 const TICK: Duration = Duration::from_secs(60);
 /// Between two tries to load what the server refuses.
 const LONGEST_PAUSE: Duration = Duration::from_secs(6 * 3600);
@@ -183,7 +185,9 @@ pub enum Request {
     /// A text for the search field in the game, which the user pastes.
     Copy { text: String },
     /// The price of the item that lies there, to show it again.
-    Remember { x: f64, y: f64, price: Price, is_rough: bool },
+    Remember { x: f64, y: f64, price: Price, is_rough: bool, league: Option<String> },
+    /// The user closed the price window.
+    Closed,
     /// Types one of the user's texts into the game, by its number. For a click of the user.
     Type { index: usize },
     /// Drops the prices of all checked items.
@@ -213,6 +217,8 @@ pub enum Event<'a> {
     Icons { files: BTreeMap<&'static str, PathBuf> },
     Update(UpdateView),
     Game { connected: bool, link: String },
+    /// The price that is shown is for the league before.
+    LeagueChanged,
     /// A new item.
     Item { item: Box<ItemView>, filters: Vec<FilterView>, options: Options, insight: Box<Insight>, cursor: Option<Cursor> },
     /// New prices of the exchange for the item that is shown.
@@ -446,7 +452,8 @@ pub enum Message {
     Leagues(Vec<String>, u64),
     Command(String),
     /// `again` when the search goes on by itself after a limit of the trade site.
-    Answer { number: u64, answer: Result<Box<Results>, TradeError>, again: bool },
+    /// `again` is what to search later, when the site lets Devisio wait and that is short enough.
+    Answer { number: u64, answer: Result<Box<Results>, TradeError>, again: Option<Box<Retry>> },
     Advised { number: u64, answer: Result<Box<Advised>, AiError> },
     Valued { number: u64, index: usize, answer: Result<Box<Results>, TradeError> },
     WatchAnswer { key: String, price: Option<f64>, is_rough: bool, problem: Option<String> },
@@ -521,6 +528,8 @@ struct Engine {
     keys: Keys,
     /// Counts the searches, so that a slow answer never replaces a newer one.
     newest: Arc<AtomicU64>,
+    /// The search that waits for the trade site.
+    retry: Option<Retry>,
     journal: Journal,
     /// The character is where no stash is, as far as the log tells.
     is_away: bool,
@@ -566,12 +575,21 @@ struct Engine {
     last_use: Instant,
     /// When the leagues and the lists of the site were asked for.
     last_try: Instant,
+    next_lists: Instant,
     log: Option<Follower>,
     update: Update,
     /// When to look for a newer version again.
     next_look: Instant,
     messages: Sender<Message>,
     emit: Emit,
+}
+
+/// A search that the trade site lets Devisio make later.
+pub struct Retry {
+    at: Instant,
+    search: Search,
+    is_suggested: bool,
+    tries: usize,
 }
 
 pub fn start(emit: impl Fn(Event) + Send + Sync + 'static) -> Sender<Message> {
@@ -605,7 +623,7 @@ impl Engine {
 
         let client = Arc::new(TradeClient::of_user());
         client.set_account(&config.stash.account);
-        load_lists(client.clone(), messages.clone());
+        load_lists(client.clone(), messages.clone(), false);
         let stored = stored_leagues(&Store::new(cache_folder()), now());
         let is_fresh = stored.as_ref().is_some_and(|(at, _)| now().saturating_sub(*at) < LEAGUES_AGE);
         if let Some((at, leagues)) = stored {
@@ -645,6 +663,7 @@ impl Engine {
             kept_learned: Instant::now(),
             keys,
             newest: Arc::default(),
+            retry: None,
             journal: Journal::new(Store::of_user()),
             is_away: false,
             stash_start: None,
@@ -676,6 +695,7 @@ impl Engine {
             next_load: Instant::now(),
             last_use: Instant::now(),
             last_try: Instant::now(),
+            next_lists: Instant::now() + LISTS_PAUSE,
             log: None,
             update: Update::default(),
             next_look: Instant::now(),
@@ -685,6 +705,7 @@ impl Engine {
     }
 
     fn run(mut self, receiver: Receiver<Message>) {
+        self.journal.recover();
         self.journal.choose_character(&self.config.hud.character);
         self.renew_gear();
         self.load_tags();
@@ -699,42 +720,66 @@ impl Engine {
         load_icons(self.messages.clone());
         loop {
             let wait = if self.can_work_on_stash() && self.quotes.is_idle() { self.stash.wait(self.config.stash.prices) } else { None };
-            let wait = [wait, self.quotes.wait(self.is_loading)].into_iter().flatten().fold(TICK, Duration::min);
-            match receiver.recv_timeout(wait) {
-                Ok(message) => {
-                    // A text that breaks the reader must not end the whole program
-                    let work = std::panic::AssertUnwindSafe(|| self.take(message));
-                    if std::panic::catch_unwind(work).is_err() {
-                        log::error!("this failed, Devisio goes on");
-                    }
-                }
-                Err(RecvTimeoutError::Timeout) => {
-                    // Without a network at the start. Other work ends the wait sooner than the tick, so the time counts
-                    if self.last_try.elapsed() >= TICK {
-                        self.last_try = Instant::now();
-                        if self.leagues.is_empty() || self.last_use.elapsed() < INTEREST {
-                            self.renew_leagues();
-                        }
-                        if self.lists.is_empty() {
-                            load_lists(self.client.clone(), self.messages.clone());
-                        }
-                        if !self.has_icons && self.icons_at.is_some_and(|at| at <= Instant::now()) {
-                            self.icons_at = None;
-                            load_icons(self.messages.clone());
-                        }
-                    }
-                }
+            let retry = self.retry.as_ref().map(|retry| retry.at.saturating_duration_since(Instant::now()));
+            let wait = [wait, self.quotes.wait(self.is_loading), retry].into_iter().flatten().fold(TICK, Duration::min);
+            let message = match receiver.recv_timeout(wait) {
+                Ok(message) => Some(message),
+                Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => return,
+            };
+            if let Some(message) = message {
+                survives(|| self.take(message));
             }
-            if self.kept_learned.elapsed() >= KEEP_LEARNED {
-                self.keep_learned();
+            if !survives(|| self.work()) {
+                // It can fail again at once
+                std::thread::sleep(Duration::from_secs(1));
             }
-            self.load_exchange();
-            self.work_on_quotes();
-            self.work_on_stash();
-            if self.config.updates && Instant::now() >= self.next_look {
-                self.look_for_update(false);
+        }
+    }
+
+    /// Devisio is about to end.
+    fn end(&mut self) {
+        self.journal.close();
+        self.keep_learned();
+        // The next start must wait for the end of this one, not hand its command to it
+        instance::stop_listening();
+    }
+
+    /// What is to do by itself, after each message and at least once in a tick.
+    fn work(&mut self) {
+        // Without a network at the start. A busy log brings messages all the time, so the time counts
+        if self.last_try.elapsed() >= TICK {
+            self.last_try = Instant::now();
+            if self.leagues.is_empty() || self.last_use.elapsed() < INTEREST {
+                self.renew_leagues();
             }
+            self.renew_lists();
+            if !self.has_icons && self.icons_at.is_some_and(|at| at <= Instant::now()) {
+                self.icons_at = None;
+                load_icons(self.messages.clone());
+            }
+        }
+        if self.kept_learned.elapsed() >= KEEP_LEARNED {
+            self.keep_learned();
+            self.journal.keep_open();
+        }
+        self.load_exchange();
+        if let Some(retry) = self.retry.take_if(|retry| retry.at <= Instant::now()) {
+            self.search_now(retry.search, retry.is_suggested, retry.tries);
+        }
+        self.work_on_quotes();
+        self.work_on_stash();
+        if self.config.updates && Instant::now() >= self.next_look {
+            self.look_for_update(false);
+        }
+    }
+
+    /// The lists can be old because the site did not answer at the start, or because Devisio runs for days.
+    fn renew_lists(&mut self) {
+        let is_wanted = self.lists.is_empty() || self.last_use.elapsed() < INTEREST && self.next_lists <= Instant::now();
+        if is_wanted {
+            self.next_lists = Instant::now() + LISTS_PAUSE;
+            load_lists(self.client.clone(), self.messages.clone(), !self.lists.is_empty());
         }
     }
 
@@ -825,12 +870,12 @@ impl Engine {
             Message::Command(command) if command == "preview" => self.price_check(SAMPLE, None),
             Message::Command(command) => {
                 if command == "quit" {
-                    self.journal.close();
-                    self.keep_learned();
+                    self.end();
                 }
                 (self.emit)(Event::Command { command });
             }
-            Message::Answer { number, answer: Err(TradeError::Limited(seconds)), again: true } if self.is_newest(number) => {
+            Message::Answer { number, answer: Err(TradeError::Limited(seconds)), again: Some(retry) } if self.is_newest(number) => {
+                self.retry = Some(*retry);
                 (self.emit)(Event::SearchFailed { problem: "limited_again", detail: seconds.to_string() });
             }
             Message::Answer { number, answer, .. } if self.is_newest(number) => self.answer(answer),
@@ -865,8 +910,7 @@ impl Engine {
             Message::Looked { is_asked, answer } => self.looked_for_update(is_asked, answer),
             // The new version starts when this one ends
             Message::Installed(Ok(())) => {
-                self.journal.close();
-                self.keep_learned();
+                self.end();
                 (self.emit)(Event::Command { command: "quit".into() });
             }
             Message::Installed(Err(e)) => {
@@ -952,8 +996,7 @@ impl Engine {
             Request::Save { config } => self.save(config),
             Request::Preview => self.price_check(SAMPLE, None),
             Request::Quit => {
-                self.journal.close();
-                self.keep_learned();
+                self.end();
                 (self.emit)(Event::Command { command: "quit".into() });
             }
             Request::ValueOf { index, filters, options } => self.value_of_filter(index, &filters, &options),
@@ -966,6 +1009,7 @@ impl Engine {
             Request::Power { on: false } => {
                 self.link = None;
                 self.is_connected = false;
+                self.give_up_waiting();
                 self.hide_marks();
                 log::info!("switched off");
                 (self.emit)(Event::Game { connected: false, link: String::new() });
@@ -1153,7 +1197,11 @@ impl Engine {
             Request::CheckThing { subject } => self.check_thing(&subject),
             Request::Quote { subjects } => self.quote(subjects),
             Request::Rework { change } => self.rework(&change),
-            Request::Remember { x, y, price, is_rough } => self.remember((x, y), Value { price, is_rough }),
+            // The answer can still be one for the league before
+            Request::Remember { league, .. } if league.is_some() && league != self.league() => {}
+            Request::Remember { x, y, price, is_rough, .. } => self.remember((x, y), Value { price, is_rough }),
+            // Nobody waits for the price any more
+            Request::Closed => self.give_up_waiting(),
             Request::ForgetTags => self.forget_tags(),
             Request::ForgetItem { id } => self.forget_item_of_wealth(id),
             Request::Copy { text } => {
@@ -1202,10 +1250,20 @@ impl Engine {
         }
     }
 
+    /// The price in the window, and one that is searched now, are for the league before.
+    fn leave_league(&mut self) {
+        self.next_number();
+        (self.worth, self.found, self.is_paid) = (None, None, false);
+        (self.emit)(Event::LeagueChanged);
+    }
+
     /// Loads the trades of the hours that are missing, while Devisio is in use.
     fn load_exchange(&mut self) {
         let Some(league) = self.league() else { return };
         if self.exchange_league != league {
+            if !self.exchange_league.is_empty() {
+                self.leave_league();
+            }
             self.exchange = self.cache.load(&exchange_file(&league));
             self.exchange_league = league.clone();
             self.next_load = Instant::now();
@@ -1228,18 +1286,21 @@ impl Engine {
         log::info!("loading {} hours of exchange trades", hours.len());
         let (client, messages) = (self.client.clone(), self.messages.clone());
         let work = move || {
+            let mut has_failed = false;
             for (number, hour) in hours.into_iter().enumerate() {
                 if number > 0 {
                     std::thread::sleep(Duration::from_millis(500));
                 }
-                match client.public(&exchange::url(hour)) {
-                    Ok(answer) => match exchange::read_hour(&answer, hour, &league) {
-                        Some(trades) => drop(messages.send(Message::Hour { league: league.clone(), hour, trades })),
-                        None => log::info!("the site has no trades of the hour {hour} yet"),
-                    },
+                match guarded(|| Ok(exchange::read_hour(&client.public(&exchange::url(hour))?, hour, &league))) {
+                    Ok(Some(trades)) => drop(messages.send(Message::Hour { league: league.clone(), hour, trades })),
+                    Ok(None) => log::info!("the site has no trades of the hour {hour} yet"),
                     Err(e) => {
                         log::warn!("no exchange trades: {e}");
-                        break;
+                        // A single hour can be broken, and the others are still of use
+                        let is_single = matches!(e, TradeError::Site(_) | TradeError::Refused(_)) && !std::mem::replace(&mut has_failed, true);
+                        if !is_single {
+                            break;
+                        }
                     }
                 }
             }
@@ -1310,8 +1371,8 @@ impl Engine {
         if self.stash.shown.take().is_some() {
             (self.emit)(Event::Marks(self.stash.marks(0.0, None)));
         }
-        if self.spots.take().is_some() {
-            self.quotes.drop_waiting();
+        if let Some(spots) = self.spots.take() {
+            self.quotes.drop_waiting(&spots.ids());
             self.show_spots(None);
         }
     }
@@ -1319,7 +1380,9 @@ impl Engine {
     /// The user pressed the hotkey for the prices in the game.
     fn toggle_marks(&mut self) {
         // After a click in the stash the marks can be old, so the key renews them
-        if self.sight.is_there() && (self.stash.shown.is_some() || self.shown_tags > 0) || self.spots.is_some() {
+        // Without kept prices there is no picture that could be old
+        let is_current = self.sight.is_there() || !self.keeps_prices();
+        if is_current && (self.stash.shown.is_some() || self.shown_tags > 0) || self.spots.is_some() {
             return self.hide_marks();
         }
         if let Some(link) = &self.link {
@@ -1481,8 +1544,8 @@ impl Engine {
 
     /// Shows the prices that arrived after the item.
     fn renew_insight(&mut self) {
-        let Some((item, filters)) = &self.current else { return };
-        let insight = self.insight(item, filters);
+        let Some((item, _)) = &self.current else { return };
+        let insight = self.insight(item);
         if let Some(traded) = &insight.traded {
             self.is_paid = traded.reliability != "low";
             self.is_rough = !self.is_paid;
@@ -1493,7 +1556,7 @@ impl Engine {
         (self.emit)(Event::Insight { insight: Box::new(insight) });
     }
 
-    fn insight(&self, item: &Item, filters: &[StatFilter]) -> Insight {
+    fn insight(&self, item: &Item) -> Insight {
         let counts = self.counted.as_ref().map(|c| c.before.is_some());
         let mut insight = Insight { can_equip: can_equip(item), counts, ..Insight::default() };
         if self.is_on("market") {
@@ -1527,7 +1590,7 @@ impl Engine {
             let others = worn_gear.worn.iter().enumerate().filter(|(_, w)| Some(&w.category) == item.category.as_ref() && w.text != item.raw_text);
             let old = |(place, worn): (usize, &devisio_core::compare::Equipped)| {
                 let old = parse(&worn.text, &self.lists).ok()?;
-                let differences = compare(filters, &stat_filters(&old, 0.0, false));
+                let differences = compare(item, &old);
                 Some(Comparison { name: worn.name.clone(), differences, totals: gear::changes_with(item, place, &self.worn, worn_gear, self.config.gear.penalty), is_partial: worn_gear.character.is_none() })
             };
             // For jewels every one would be a guess
@@ -1718,7 +1781,8 @@ impl Engine {
     }
 
     /// The number for a new search. The answers to all before it no longer count.
-    fn next_number(&self) -> u64 {
+    fn next_number(&mut self) -> u64 {
+        self.retry = None;
         self.newest.fetch_add(1, Ordering::Relaxed) + 1
     }
 
@@ -1764,7 +1828,7 @@ impl Engine {
         let mut filters = stat_filters(&item, opening.tolerance, self.config.select_valuable);
         self.counted = self.find_stack(&item, cursor);
         self.count_stack(self.config.count_currency);
-        let insight = self.insight(&item, &filters);
+        let insight = self.insight(&item);
         let related = insight.related.iter().flat_map(|r| r.all());
         self.ask_for_goods(related);
         self.show_quotes();
@@ -1830,8 +1894,20 @@ impl Engine {
         self.search(read_options(options), is_suggested);
     }
 
+    /// The window can come back, and then it must not promise a search.
+    fn give_up_waiting(&mut self) {
+        if let Some(retry) = self.retry.take() {
+            let left = retry.at.saturating_duration_since(Instant::now()).as_secs();
+            (self.emit)(Event::SearchFailed { problem: "limited", detail: left.to_string() });
+        }
+    }
+
     /// What the user chose is searched just so. Else Devisio may add modifiers when it finds too many items.
     fn search(&mut self, search: Search, is_suggested: bool) {
+        self.search_now(search, is_suggested, 0);
+    }
+
+    fn search_now(&mut self, search: Search, is_suggested: bool, tries: usize) {
         let Some((item, filters)) = self.current.clone() else { return };
         self.stash.make_room();
         (self.emit)(Event::Searching);
@@ -1839,26 +1915,19 @@ impl Engine {
         let (number, league) = (self.next_number(), self.league());
         let (client, messages) = (self.client.clone(), self.messages.clone());
         let fit = if is_suggested && self.config.select_valuable { Fit::Both } else { Fit::Wider };
-        let (newest, emit) = (self.newest.clone(), self.emit.clone());
         let work = move || {
-            for tries in 0.. {
-                let answer = guarded(|| {
-                    let league = known_league(league.clone(), &client, &messages)?;
-                    find(&client, &league, &item, &search, &filters, fit).map(Box::new)
-                });
-                let wait = match answer {
-                    Err(TradeError::Limited(seconds)) if tries < MOST_TRIES && seconds <= PATIENCE => Some(seconds + 1),
-                    _ => None,
-                };
-                let _ = messages.send(Message::Answer { number, answer, again: wait.is_some() });
-                let Some(seconds) = wait else { break };
-                std::thread::sleep(Duration::from_secs(seconds));
-                // The user looks at something else by now
-                if newest.load(Ordering::Relaxed) != number {
-                    break;
+            let answer = guarded(|| {
+                let league = known_league(league, &client, &messages)?;
+                find(&client, &league, &item, &search, &filters, fit).map(Box::new)
+            });
+            let again = match answer {
+                Err(TradeError::Limited(seconds)) if tries < MOST_TRIES && seconds <= PATIENCE => {
+                    let at = Instant::now() + Duration::from_secs(seconds + 1);
+                    Some(Box::new(Retry { at, search, is_suggested, tries: tries + 1 }))
                 }
-                emit(Event::Searching);
-            }
+                _ => None,
+            };
+            let _ = messages.send(Message::Answer { number, answer, again });
         };
         std::thread::Builder::new().name("search".into()).spawn(work).expect("the system can start a thread");
     }
@@ -1984,7 +2053,7 @@ impl Engine {
         if let (Some(fair), false) = (results.fair, results.limit.is_some()) {
             self.note_price(fair, results.reliability == "low");
         }
-        self.found = results.fair.map(|fair| (fair.exalted, results.sellers)).or(self.found);
+        self.found = results.fair.map(|fair| (fair.exalted, results.sellers));
         self.tell_results(&results);
         if let (Some(fair), false) = (results.fair, self.is_paid) {
             self.worth = Some(results.stack.unwrap_or(fair).exalted);
@@ -2092,6 +2161,15 @@ fn problem_of(error: &TradeError) -> (&'static str, String) {
 pub fn cache_folder() -> PathBuf {
     let dirs = directories::ProjectDirs::from("", "", "devisio");
     dirs.map_or_else(|| PathBuf::from("."), |d| d.cache_dir().to_owned())
+}
+
+/// A text that breaks the reader must not end the whole program. Returns whether the work was done.
+fn survives(work: impl FnOnce()) -> bool {
+    let is_done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_ok();
+    if !is_done {
+        log::error!("this failed, Devisio goes on");
+    }
+    is_done
 }
 
 /// Without an answer the window would wait forever, so a search that breaks counts as a failed one.
@@ -2268,13 +2346,13 @@ fn load_icons(messages: Sender<Message>) {
     });
 }
 
-/// Gets the lists of the trade site, at most once a day.
-fn load_lists(client: Arc<TradeClient>, messages: Sender<Message>) {
+/// Gets the lists of the trade site, at most once a day. With `has_them` only newer ones are of use.
+fn load_lists(client: Arc<TradeClient>, messages: Sender<Message>, has_them: bool) {
     std::thread::spawn(move || {
         let path = cache_folder().join("trade-lists.json");
         let stored = stored_lists(&path);
         let is_fresh = stored.as_ref().is_some_and(|(_, fresh)| *fresh);
-        if let Some((lists, _)) = stored {
+        if let Some((lists, _)) = stored.filter(|_| !has_them) {
             let _ = messages.send(Message::Lists(Box::new(lists)));
         }
         if is_fresh {

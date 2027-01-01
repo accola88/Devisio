@@ -266,14 +266,13 @@ impl Devisio {
     async fn compare_with_gear(&self, Parameters(args): Parameters<ItemArgs>) -> CallToolResult {
         self.answer(move |tools, config| {
             let item = tools.item(args.text)?;
-            let new = tools.filters(&item, &config);
             let gear = journal().gear;
             let sums = sums_of(&gear, tools.lists());
             let same = gear.worn.iter().enumerate().filter(|(_, w)| Some(&w.category) == item.category.as_ref() && w.text != item.raw_text);
             let all: Vec<Value> = same.filter_map(|(place, worn)| {
                 let old = parse(&worn.text, tools.lists()).ok()?;
                 let after = changes_with(&item, place, &sums, &gear, config.gear.penalty);
-                Some(json!({ "instead_of": worn.name, "differences": compare(&new, &tools.filters(&old, &config)), "whole_character": after, "is_partial": gear.character.is_none() }))
+                Some(json!({ "instead_of": worn.name, "differences": compare(&item, &old), "whole_character": after, "is_partial": gear.character.is_none() }))
             }).collect();
             if all.is_empty() {
                 return Err("The user has no other item of this kind in Devisio.".into());

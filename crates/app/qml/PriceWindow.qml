@@ -104,7 +104,12 @@ Window {
             Desktop.returnKeyboard(win);
         }
     }
-    onVisibleChanged: if (!visible) typing = false
+    onVisibleChanged: {
+        if (!visible) {
+            typing = false;
+            request({ kind: "closed" });
+        }
+    }
 
     readonly property real wide: monitorInfo?.width ?? Screen.width
     /// The part of the monitor that the window covers. The open list lies below its field, and there must be room for it.
@@ -126,7 +131,7 @@ Window {
 
     /// The chosen monitor, or without a choice one that does not have the game.
     function fixedMonitor(): string {
-        const names = Qt.application.screens.map(s => s.name);
+        const names = Qt.application.screens.map(s => Desktop.nameOf(s.name, s.virtualX, s.virtualY));
         const game = Desktop.game.monitor ?? Desktop.activeMonitor();
         return names.includes(config.monitor) ? config.monitor : names.find(name => name !== game) ?? names[0];
     }
@@ -270,6 +275,16 @@ Window {
         isOutdated = isOutdated || changed;
         changed = false;
         typing = false;
+    }
+
+    /// The price was for another league. What players paid there comes by itself.
+    function leaveLeague() {
+        const isWanted = visible && item !== null && !insight?.traded && (results !== null || searching);
+        results = advice = null;
+        problem = "";
+        searching = isOutdated = false;
+        if (isWanted)
+            search();
     }
 
     function act(kind: string) {

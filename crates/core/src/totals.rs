@@ -64,6 +64,7 @@ fn add(sums: &mut Sums, kind: &str, value: f64) {
 /// What one item gives, without the damage of a weapon.
 pub fn of_item(item: &Item) -> Sums {
     let mut sums = Sums::new();
+    let item = &item.with_values();
     let is_armour = item.in_category(ARMOUR);
     for (info, stat) in item.mods.iter().flat_map(|m| m.stats.iter().map(|stat| (&m.info, stat))) {
         let Some(roll) = stat.roll.filter(|r| r.option.is_none()).map(|r| with_increase(info, r)) else { continue };
@@ -304,6 +305,12 @@ mod tests {
         let text = "Item Class: Body Armours\nRarity: Rare\nHate Pelt\nSoldier Cuirass\n--------\nArmour: 500 (augmented)\n--------\nRequires: Level 65, 121 (unmet) Str\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"Hardened\" (Tier: 1) — Defences }\n+70(70-86) to Armour\n";
         let sums = of_item(&parse(text, &TradeLists::default()).unwrap());
         assert_eq!((sums["armour"], sums["needs_strength"]), (500.0, 121.0), "{sums:?}");
+    }
+
+    #[test]
+    fn counts_the_values_of_a_unique_item() {
+        let text = "Item Class: Helmets\nRarity: Unique\nAtziri's Disdain\nGold Circlet\n--------\nEnergy Shield: 220 (augmented)\n--------\nItem Level: 79\n--------\n{ Unique Modifier }\n+50(40-60) to maximum Energy Shield\n";
+        assert_eq!(of_item(&parse(text, &TradeLists::default()).unwrap())["energy_shield"], 220.0);
     }
 
     fn character(gear: &Sums) -> Character {

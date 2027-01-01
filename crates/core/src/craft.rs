@@ -1,8 +1,9 @@
 //! What crafting can still do with an item. The game says which modifiers an item can get, but not how likely each one
 //! is, so nothing here names a chance.
 
+use crate::data::{english, Matcher};
 use crate::filters::with_sign;
-use crate::item::{Generation, Item, Modifier, Rarity};
+use crate::item::{Generation, Item, Modifier, ParsedStat, Rarity, Roll};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -83,8 +84,12 @@ pub fn craft(item: &Item) -> Option<Craft> {
                 Generation::Suffix => false,
                 _ => return None,
             };
-            let rolls = m.stats.iter().filter_map(|s| s.roll).filter(|r| r.max != r.min);
-            let shares: Vec<f64> = rolls.map(|r| ((r.value - r.min) / (r.max - r.min)).clamp(0.0, 1.0) * 100.0).collect();
+            let rolls = m.stats.iter().filter_map(|s| Some((s.roll?, s.stat.better < 0))).filter(|(r, _)| r.max != r.min);
+            let share = |(r, less_is_better): (Roll, bool)| {
+                let share = ((r.value - r.min) / (r.max - r.min)).clamp(0.0, 1.0) * 100.0;
+                if less_is_better { 100.0 - share } else { share }
+            };
+            let shares: Vec<f64> = rolls.map(share).collect();
             Some(Affix {
                 name: m.info.name.clone().unwrap_or_default(),
                 text: m.stats.iter().map(|s| with_value(&s.stat.refs, &s.matcher.string, s.roll.map(|r| if s.matcher.negate { -r.value } else { r.value }))).collect::<Vec<_>>().join(", "),
@@ -118,6 +123,13 @@ fn without_numbers(text: &str) -> String {
     NUMBER.replace_all(text, "#").into_owned()
 }
 
+/// The line of a modifier in English, the only language besides German that the affixes have.
+fn in_english(line: &ParsedStat) -> String {
+    let stat = english().stat_by_ref(&line.stat.refs, None);
+    let same = |m: &&Matcher| m.negate == line.matcher.negate && m.value == line.matcher.value;
+    stat.and_then(|stat| stat.matchers.iter().find(same).map(|m| m.string.clone())).unwrap_or_else(|| line.stat.refs.clone())
+}
+
 fn possible(item: &Item, prefixes: bool, suffixes: bool) -> Vec<Possible> {
     let (Some(tags), Some(level)) = (POOL.bases.get(&item.info.ref_name), item.item_level) else { return Vec::new() };
     let language = usize::from(item.lang == "de");
@@ -131,10 +143,10 @@ fn possible(item: &Item, prefixes: bool, suffixes: bool) -> Vec<Possible> {
         .iter()
         .filter(|m| m.info.kind.is_explicit())
         .filter_map(|m| {
-            let mut lines: Vec<String> = m.stats.iter().map(|s| without_numbers(&s.matcher.string)).collect();
+            let mut lines: Vec<String> = m.stats.iter().map(|s| without_numbers(&in_english(s))).collect();
             lines.sort();
             let is_same = |affix: &&&PoolAffix| {
-                let mut other: Vec<String> = without_numbers(&affix.text[language]).lines().map(str::to_owned).collect();
+                let mut other: Vec<String> = without_numbers(&affix.text[0]).lines().map(str::to_owned).collect();
                 other.sort();
                 other == lines
             };
@@ -204,6 +216,15 @@ mod tests {
     }
 
     #[test]
+    fn a_low_roll_can_be_the_best() {
+        let charm = |value: u32| {
+            let text = format!("Item Class: Belts\nRarity: Rare\nRune Loop\nHeavy Belt\n--------\nItem Level: 79\n--------\n{{ Suffix Modifier \"of X\" (Tier: 1) }}\n{value}(23-25)% reduced Flask Charges used\n");
+            craft(&parse(&text, &TradeLists::default()).unwrap()).unwrap().affixes[0].roll
+        };
+        assert_eq!((charm(25), charm(23)), (Some(100.0), Some(0.0)));
+    }
+
+    #[test]
     fn lists_what_the_item_can_still_get() {
         let ring = |level: u32| {
             let text = format!("Item Class: Rings\nRarity: Rare\nRune Loop\nPrismatic Ring\n--------\nItem Level: {level}\n--------\n{{ Suffix Modifier \"of the Penguin\" (Tier: 7) — Elemental, Cold, Resistance }}\n+15(11-19)% to Cold Resistance\n");
@@ -212,6 +233,16 @@ mod tests {
         let find = |list: &[Possible], text: &str| list.iter().find(|p| p.text.contains(text)).cloned();
         let high = ring(82);
         assert_eq!(find(&high, "Cold Resistance"), None);
+        // The affixes are only there in two languages
+        for lang in crate::data::languages() {
+            let text = "Item Class: Rings\nRarity: Rare\nRune Loop\nPrismatic Ring\n--------\nItem Level: 82\n--------\n{ Suffix Modifier \"of the Penguin\" (Tier: 7) }\n+15(11-19)% to Cold Resistance\n";
+            let mut item = parse(text, &TradeLists::default()).unwrap();
+            item.lang = lang;
+            let line = &mut item.mods.iter_mut().find(|m| m.info.kind.is_explicit()).unwrap().stats[0];
+            line.stat = crate::data::by_language(lang).stat_by_ref("#% to Cold Resistance", None).unwrap();
+            line.matcher = line.stat.matchers[0].clone();
+            assert_eq!(craft(&item).unwrap().possible.len(), high.len(), "{lang}");
+        }
         let fire = find(&high, "Fire Resistance").unwrap();
         assert_eq!((fire.text.as_str(), fire.tier, fire.best_from, fire.prefix), ("+(41-45)% to Fire Resistance", 1, None, false));
         let fire = find(&ring(70), "Fire Resistance").unwrap();

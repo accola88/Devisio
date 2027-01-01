@@ -173,6 +173,8 @@ pub struct Item {
     pub crit: Option<f64>,
     pub reload: Option<f64>,
     pub spirit: Option<f64>,
+    /// The values above of a unique item, which has none there: a search for it goes by its rolls.
+    pub values: Option<Box<Values>>,
 
     pub map_tier: Option<u32>,
     pub map_props: Vec<MapProp>,
@@ -191,7 +193,62 @@ pub struct Item {
     pub unknown: Vec<String>,
 }
 
+/// The numbers in the upper part of the item text.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Values {
+    armour: Option<f64>,
+    evasion: Option<f64>,
+    energy_shield: Option<f64>,
+    block: Option<f64>,
+    ward: Option<f64>,
+    physical: Option<f64>,
+    elemental: Option<f64>,
+    chaos: Option<f64>,
+    attack_speed: Option<f64>,
+    crit: Option<f64>,
+    reload: Option<f64>,
+    spirit: Option<f64>,
+}
+
 impl Item {
+    /// Moves the numbers away from the upper part, so that no search uses them.
+    pub(crate) fn put_values_away(&mut self) {
+        self.values = Some(Box::new(Values {
+            armour: self.armour.take(),
+            evasion: self.evasion.take(),
+            energy_shield: self.energy_shield.take(),
+            block: self.block.take(),
+            ward: self.ward.take(),
+            physical: self.physical.take(),
+            elemental: self.elemental.take(),
+            chaos: self.chaos.take(),
+            attack_speed: self.attack_speed.take(),
+            crit: self.crit.take(),
+            reload: self.reload.take(),
+            spirit: self.spirit.take(),
+        }));
+    }
+
+    /// The item with all its numbers, also for a unique one.
+    pub fn with_values(&self) -> Self {
+        let mut item = self.clone();
+        if let Some(values) = item.values.take() {
+            item.armour = values.armour;
+            item.evasion = values.evasion;
+            item.energy_shield = values.energy_shield;
+            item.block = values.block;
+            item.ward = values.ward;
+            item.physical = values.physical;
+            item.elemental = values.elemental;
+            item.chaos = values.chaos;
+            item.attack_speed = values.attack_speed;
+            item.crit = values.crit;
+            item.reload = values.reload;
+            item.spirit = values.spirit;
+        }
+        item
+    }
+
     pub fn is_modifiable(&self) -> bool {
         self.info.craftable.is_some() && !self.corrupted && !self.mirrored && !self.sanctified
     }

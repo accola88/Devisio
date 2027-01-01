@@ -273,7 +273,7 @@ impl Engine {
         is_in_stash(x, y, aspect, self.config.stash.layout.controller, self.config.stash.correction)
     }
 
-    fn keeps_prices(&self) -> bool {
+    pub(super) fn keeps_prices(&self) -> bool {
         self.is_on("stash") && self.config.stash.marks
     }
 

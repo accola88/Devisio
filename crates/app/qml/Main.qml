@@ -55,7 +55,7 @@ Item {
         if (!found || window.isReworked || !at?.in_stash || !config.stash.marks || config.off.includes("stash"))
             return;
         const isRough = (window.isPaid ? traded.reliability : window.results?.reliability) === "low";
-        const known = { kind: "remember", x: at.x, y: at.y, price: found, is_rough: isRough };
+        const known = { kind: "remember", x: at.x, y: at.y, price: found, is_rough: isRough, league: window.isPaid ? null : window.results.league };
         if (JSON.stringify(known) !== remembered) {
             remembered = JSON.stringify(known);
             send(known);
@@ -207,6 +207,10 @@ Item {
                 if (window.overGame)
                     window.hide();
             }
+            break;
+        case "league_changed":
+            remembered = "";
+            window.leaveLeague();
             break;
         case "item":
             remembered = "";

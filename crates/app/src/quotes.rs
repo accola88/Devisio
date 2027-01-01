@@ -101,9 +101,10 @@ impl Quotes {
 
     /// Asks for prices and returns the ids of what needs a new one. The things of one list come in its order, before older ones.
     pub fn ask(&mut self, things: impl IntoIterator<Item = Thing>) -> Vec<String> {
-        let mut ids = Vec::new();
+        let (mut ids, mut asked) = (Vec::new(), Vec::new());
         for thing in things {
             let id = thing.id();
+            asked.push(id.clone());
             let quote = self.known.entry(id.clone()).or_insert(Quote { thing, found: None });
             let is_old = quote.found.as_ref().is_none_or(|(at, _)| now().saturating_sub(*at) > AGE);
             if is_old && (self.is_late || self.busy.as_ref() != Some(&id)) && !ids.contains(&id) {
@@ -115,14 +116,15 @@ impl Quotes {
         ids.iter().rev().for_each(|id| self.queue.push_front(id.clone()));
         if self.known.len() > MOST {
             let (queue, busy) = (&self.queue, &self.busy);
-            self.known.retain(|id, _| queue.contains(id) || busy.as_ref() == Some(id));
+            self.known.retain(|id, _| queue.contains(id) || busy.as_ref() == Some(id) || asked.contains(id));
         }
         ids
     }
 
-    /// Forgets what is not searched yet, when the user no longer looks at it.
-    pub fn drop_waiting(&mut self) {
-        self.queue.drain(..).for_each(|id| drop(self.known.remove(&id)));
+    /// Forgets which of these are not searched yet, when the user no longer looks at them.
+    pub fn drop_waiting(&mut self, ids: &[String]) {
+        let known = &mut self.known;
+        self.queue.retain(|id| !ids.contains(id) || known.remove(id).is_none());
     }
 
     /// Goods whose price the exchange knows need no search.
@@ -190,7 +192,12 @@ impl Quotes {
     /// The search did not work, so it comes again after the pause.
     pub fn failed(&mut self, id: &str, pause: Option<Duration>) {
         if self.is_done(id) {
-            self.queue.push_front(id.to_owned());
+            // Without a wait that the site asked for, the thing itself can be the reason. So the others come first
+            if pause.is_some() {
+                self.queue.push_front(id.to_owned());
+            } else {
+                self.queue.push_back(id.to_owned());
+            }
             self.pause = Some(Instant::now() + pause.unwrap_or(AFTER_PROBLEM));
         }
     }
@@ -245,6 +252,39 @@ mod tests {
     fn rest(quotes: &mut Quotes) {
         quotes.searches.clear();
         quotes.pause = None;
+    }
+
+    #[test]
+    fn keeps_what_is_still_looked_at() {
+        let mut quotes = Quotes::default();
+        // The prices of a list, and those of a panel in the game
+        let list = quotes.ask([unique("A"), unique("B")]);
+        let panel = quotes.ask([unique("C"), unique("D")]);
+        quotes.drop_waiting(&panel);
+        assert_eq!(quotes.queue, list);
+        // A list that is asked for again stays, however many things are known
+        quotes.next(None, false);
+        quotes.was_priced(&list[0], worth(5.0));
+        for number in 0..MOST {
+            quotes.known.insert(number.to_string(), Quote { thing: unique("old"), found: Some((now(), None)) });
+        }
+        quotes.ask([unique("A")]);
+        assert_eq!(quotes.view(None, None)[list[0].as_str()].state, "priced");
+        assert!(quotes.known.len() < MOST);
+    }
+
+    #[test]
+    fn a_broken_thing_does_not_hold_up_the_others() {
+        let mut quotes = Quotes::default();
+        let ids = quotes.ask([unique("A"), unique("B")]);
+        quotes.next(None, false);
+        quotes.failed(&ids[0], None);
+        rest(&mut quotes);
+        assert_eq!(quotes.next(None, false), Some(unique("B")));
+        quotes.failed(&ids[1], Some(Duration::from_secs(5)));
+        rest(&mut quotes);
+        // The site asked for a wait, so its turn is still the next
+        assert_eq!(quotes.next(None, false), Some(unique("B")));
     }
 
     #[test]
@@ -336,7 +376,7 @@ mod tests {
         quotes.ask([unique("A"), unique("B")]);
         quotes.ask([unique("C"), unique("B")]);
         assert_eq!(quotes.queue, [unique("C").id(), unique("B").id(), unique("A").id()]);
-        quotes.drop_waiting();
+        quotes.drop_waiting(&[unique("A").id(), unique("B").id(), unique("C").id()]);
         assert!(quotes.is_idle() && quotes.known.is_empty());
     }
 

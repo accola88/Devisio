@@ -27,7 +27,7 @@ pub fn boss_of(area: &str, language: &str) -> Option<String> {
 }
 
 /// Follows the log for the arenas of the bosses.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Arena {
     current: Option<Visit>,
     /// When the player entered it, while they are inside.

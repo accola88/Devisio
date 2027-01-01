@@ -72,6 +72,11 @@ impl Spots {
         self.kind == Kind::Ritual
     }
 
+    /// The things whose prices it asked for.
+    pub fn ids(&self) -> Vec<String> {
+        self.spots.iter().filter_map(|s| s.id.clone()).collect()
+    }
+
     fn at(&mut self, cursor: Cursor) -> Option<&mut Spot> {
         let (x, y) = (cursor.x * cursor.aspect, cursor.y);
         self.spots.iter_mut().find(|s| (s.x..s.x + s.w).contains(&x) && (s.y..s.y + s.h).contains(&y))

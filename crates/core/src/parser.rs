@@ -105,18 +105,7 @@ fn parse_with(data: &GameData, lists: &TradeLists, text: &str) -> Result<Item, P
     }
     if item.rarity == Some(Rarity::Unique) {
         // The rolls of a unique say more than its totals
-        item.armour = None;
-        item.evasion = None;
-        item.energy_shield = None;
-        item.ward = None;
-        item.block = None;
-        item.physical = None;
-        item.elemental = None;
-        item.chaos = None;
-        item.attack_speed = None;
-        item.crit = None;
-        item.reload = None;
-        item.spirit = None;
+        item.put_values_away();
     }
     Ok(item)
 }

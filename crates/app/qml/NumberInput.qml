@@ -43,8 +43,9 @@ TextField {
     }
 
     function show() {
-        text = value === null || value === undefined ? "" : String(Math.round(value * 100) / 100);
+        text = value === null || value === undefined ? "" : written(value);
     }
+    function written(number: real): string { return String(Math.round(number * 100) / 100).replace(".", Texts.region.decimalPoint); }
     /// Another number came while the user was in the field.
     property bool isBehind: false
     onValueChanged: if (activeFocus) isBehind = true; else show()
@@ -66,7 +67,7 @@ TextField {
                 return;
             // Without setting `value`, which would no longer follow the item
             const number = Math.max(field.least, (parseFloat(field.text.replace(",", ".")) || 0) + Math.sign(wheel.angleDelta.y));
-            field.text = String(Math.round(number * 100) / 100);
+            field.text = field.written(number);
             field.edited(number);
         }
     }

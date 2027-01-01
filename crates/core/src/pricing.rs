@@ -362,6 +362,10 @@ fn simpler(filters: &[StatFilter], item: &Item, search: &Search) -> Option<(Vec<
         needless.into_iter().for_each(|f| f.enabled = false);
         return Some((fewer, None));
     }
+    // Without any filter the search would find the cheapest item of the kind
+    if fewer.iter().filter(|f| f.enabled && !f.not).count() < 2 {
+        return None;
+    }
     let weight = |f: &StatFilter| (filters::makes_special(f, item), f.tag == "pseudo", Reverse(f.tier.unwrap_or(0)));
     let modifiers = fewer.iter_mut().filter(|f| f.enabled && !f.not && f.tag != "property");
     let least = modifiers.min_by_key(|f| weight(f))?;
@@ -714,6 +718,9 @@ mod tests {
         assert_eq!(less.without, ["+101 to Accuracy Rating"]);
         assert!(less.narrowed.unwrap().iter().any(|f| f.enabled && f.refs == "#% increased Critical Hit Chance"));
         assert!(within(0).is_err(), "it does not try forever");
+        let mut single = filters.clone();
+        single.iter_mut().for_each(|f| f.enabled &= f.refs == "#% increased Critical Hit Chance");
+        assert!(simpler(&single, &item, &search).is_none(), "the last filter stays");
         let other = simplify(&filters, &item, &search, |_| Err(TradeError::Limited(9)));
         assert!(matches!(other, Err(TradeError::Limited(9))));
     }

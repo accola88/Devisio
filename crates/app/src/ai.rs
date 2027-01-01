@@ -304,19 +304,23 @@ fn claude_code() -> PathBuf {
     let paths = std::env::var_os("PATH").unwrap_or_default();
     let own = directories::BaseDirs::new().map(|dirs| dirs.home_dir().join(".local/bin"));
     let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
-    let files = std::env::split_paths(&paths).chain(own).flat_map(|folder| names.iter().map(move |name| folder.join(name)));
-    let found = { files }.find(|path| path.is_file());
+    let folders: Vec<PathBuf> = std::env::split_paths(&paths).chain(own).collect();
+    // The program itself first, in whichever folder it is: a batch file takes no line breaks
+    let found = names.iter().flat_map(|name| folders.iter().map(move |folder| folder.join(name))).find(|path| path.is_file());
     found.unwrap_or_else(|| "claude".into())
 }
 
 /// Uses the sign-in of Claude Code, so that a subscription is enough. Without tools it can only answer.
 fn ask_claude_code(model: &str, question: &str) -> Result<String, AiError> {
     let schema = advice::schema().to_string();
-    let mut command = Command::new(claude_code());
+    let program = claude_code();
+    let is_batch = program.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd"));
+    let rules = if is_batch { advice::INSTRUCTIONS.split_whitespace().collect::<Vec<_>>().join(" ") } else { advice::INSTRUCTIONS.to_owned() };
+    let mut command = Command::new(program);
     command
         .args(["-p", "--output-format", "json", "--json-schema", &schema, "--tools", "", "--strict-mcp-config"])
         .args(["--no-session-persistence", "--disable-slash-commands", "--setting-sources", ""])
-        .args(["--system-prompt", advice::INSTRUCTIONS, "--model", or(model, CLAUDE)])
+        .args(["--system-prompt", &rules, "--model", or(model, CLAUDE)])
         // Nothing of a project is to end up in the question
         .current_dir(std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from))
         .stdin(Stdio::piped())

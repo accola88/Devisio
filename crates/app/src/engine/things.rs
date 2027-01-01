@@ -113,9 +113,11 @@ struct Property {
 }
 
 fn compared(old: &Item, new: &Item) -> Vec<Property> {
-    let old = rework::properties(old);
-    let find = |key: &str| old.iter().find(|(name, _)| *name == key).map_or(0.0, |(_, value)| *value);
-    rework::properties(new).into_iter().map(|(key, new)| Property { key, old: find(key), new }).collect()
+    let (old, new) = (rework::properties(old), rework::properties(new));
+    let find = |list: &[(&str, f64)], key: &str| list.iter().find(|(name, _)| *name == key).map_or(0.0, |(_, value)| *value);
+    // Without a rune a value can be gone
+    let gone = old.iter().filter(|(key, _)| !new.iter().any(|(name, _)| name == key));
+    new.iter().chain(gone).map(|(key, _)| Property { key, old: find(&old, key), new: find(&new, key) }).collect()
 }
 
 impl Engine {

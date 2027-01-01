@@ -43,6 +43,30 @@ pub fn is_modifier(code: u16) -> bool {
 /// The flag of a raw mouse input for the wheel.
 pub const WHEEL: u16 = 0x0400;
 
+/// One step of a usual wheel.
+const NOTCH: i32 = 120;
+
+/// Adds up the small parts that fine wheels send, so that one notch counts once as on any other mouse.
+#[derive(Debug, Default)]
+pub struct Notches(i32);
+
+impl Notches {
+    /// Whether a notch is complete now, and whether it goes up.
+    pub fn turn(&mut self, by: i32) -> Option<bool> {
+        if self.0.signum() * by.signum() < 0 {
+            self.0 = 0;
+        }
+        self.0 += by;
+        if self.0.abs() < NOTCH {
+            return None;
+        }
+        // A fast turn can send several at once, and it is still one input
+        let is_up = self.0 > 0;
+        self.0 %= NOTCH;
+        Some(is_up)
+    }
+}
+
 /// Whether the flags of a raw mouse input tell of a button or the wheel, and not only of a move.
 pub fn is_click(flags: u16) -> bool {
     // The down flags of the five buttons, then both wheels
@@ -150,6 +174,17 @@ mod tests {
     use super::*;
     use crate::Chord;
     use std::time::Duration;
+
+    #[test]
+    fn one_notch_of_any_wheel_counts_once() {
+        let mut usual = Notches::default();
+        assert_eq!([120, 120, -120].map(|by| usual.turn(by)), [Some(true), Some(true), Some(false)]);
+        let mut fine = Notches::default();
+        assert_eq!((0..8).filter_map(|_| fine.turn(30)).collect::<Vec<_>>(), [true, true]);
+        // Back again before the notch was complete
+        assert_eq!([90, -60, -60].map(|by| fine.turn(by)), [None, None, Some(false)]);
+        assert_eq!(fine.turn(360), Some(true));
+    }
 
     #[test]
     fn numbers_the_keys_of_chords() {

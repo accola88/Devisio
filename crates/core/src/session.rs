@@ -209,7 +209,7 @@ pub fn is_safe(area: &str) -> bool {
 const RECENT: usize = 9;
 
 /// Turns the events of the log into map runs.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Tracker {
     pub current: Option<Run>,
     /// Since when the player is in the map, or None outside.

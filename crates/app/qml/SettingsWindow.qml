@@ -40,7 +40,7 @@ Window {
     }
 
     readonly property real u: scaleFor(Desktop.nameOf(Screen.name, Screen.virtualX, Screen.virtualY), Screen.height)
-    readonly property var monitors: Qt.application.screens
+    readonly property var monitors: Qt.application.screens.map(s => ({ name: Desktop.nameOf(s.name, s.virtualX, s.virtualY), model: s.model, height: s.height }))
     readonly property string aiProvider: config.ai.provider
     // A key typed for one provider must not end up at another
     onAiProviderChanged: key.clear()

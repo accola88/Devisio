@@ -104,7 +104,7 @@ ColumnLayout {
                 }
                 Caption {
                     Layout.alignment: Qt.AlignTop
-                    text: (row.modelData.is_purchase ? "− " : "") + Texts.number(row.modelData.price.amount) + " " + Texts.currency(row.modelData.price.currency)
+                    text: (row.modelData.is_purchase ? "− " : "") + Texts.amount(row.modelData.price.amount) + " " + Texts.currency(row.modelData.price.currency)
                     color: row.modelData.is_purchase ? Theme.warn : Theme.bright
                     font.bold: true
                 }
