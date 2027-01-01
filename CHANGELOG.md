@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.2 (2027-01-01)
 
 - A price check no longer fails when the trade site finds the search too complex, as with the exact search for a weapon with many
   modifiers. Devisio then goes on without what matters least, and tells below the price what it left out.

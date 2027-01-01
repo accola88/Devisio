@@ -1,6 +1,6 @@
 # For the AUR. See ../README.md for what to fill in with each release.
 pkgname=devisio
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Overlay for Path of Exile 2 with a price checker, native on Wayland"
 arch=(x86_64)
